@@ -1,0 +1,119 @@
+# PROGRESS — pharma-qc-realtime
+
+> Suivi d'avancement du plan initial en 10 étapes.
+> Statut au **2026-07-21** (audit après `git init`).
+> Légende : ✅ FAIT · 🟡 PARTIEL · ⬜ MANQUANT
+
+## Vue d'ensemble
+
+| # | Étape | Statut |
+|---|-------|--------|
+| 1 | Ingestion SECOM (+ corpus CAPA, DuckDB) | ✅ FAIT |
+| 2 | Modèles dbt (staging → intermediate → marts) | ✅ FAIT |
+| 3 | Entraînement + MLflow | ✅ FAIT |
+| 4 | DAG Airflow | 🟡 PARTIEL |
+| 5 | API FastAPI `/predict` | 🟡 PARTIEL |
+| 6 | RAG `/ask` | ⬜ MANQUANT |
+| 7 | Docker / docker-compose | ⬜ MANQUANT |
+| 8 | CI GitHub Actions | ⬜ MANQUANT |
+| 9 | README | ✅ FAIT |
+| 10 | docs/validation.md | ⬜ MANQUANT |
+
+**Reste à faire : étapes 4 (finir), 5 (finir), 6, 7, 8, 10.**
+
+---
+
+## Détail par étape
+
+### 1. Ingestion SECOM — ✅ FAIT
+- [x] `ingestion/download_secom.py` (76 l) — téléchargement SECOM, gestion SSL/certifi. **Code réel.**
+- [x] `ingestion/load_to_duckdb.py` (86 l) — parsing capteurs + labels horodatés → tables `raw.*`. **Code réel.**
+- [x] `ingestion/generate_capa_corpus.py` (238 l) — 18 fiches CAPA synthétiques déterministes. **Code réel.**
+- [x] `ingestion/config.py` — chemins & constantes.
+- [x] Données présentes localement (`data/raw/secom.data`, `data/warehouse/pharma_qc.duckdb`) — non versionnées (gitignore).
+- [x] Tests : `test_ingestion.py` (6 tests, tous passent).
+
+### 2. Modèles dbt — ✅ FAIT
+- [x] `dbt/models/sources.yml` + tests de source (unique/not_null).
+- [x] `staging/stg_secom_sensors.sql`, `staging/stg_secom_labels.sql`. **Code réel.**
+- [x] `intermediate/int_sensor_labeled.sql`. **Code réel.**
+- [x] `marts/fct_sensor_features.sql` + `schema.yml` (tests unique/not_null/accepted_values). **Code réel.**
+- [x] `dbt_project.yml`, `profiles.yml` configurés (DuckDB).
+- [x] Déjà exécuté (présence de `dbt/target/` compilé).
+- [x] Tests : `test_dbt_models.py` (4 tests, passent — valident le mart contre DuckDB).
+
+### 3. Entraînement + MLflow — ✅ FAIT
+- [x] `ml/train.py` (153 l) — pipeline sklearn (drop lacunaires → impute → VarianceThreshold → RobustScaler → IsolationForest) + logging MLflow. **Code réel.**
+- [x] `ml/features.py`, `ml/transformers.py`, `ml/registry.py`, `ml/config.py`, `ml/score.py`, `ml/drift_report.py`. **Code réel.**
+- [x] `ml/autoencoder.py` — variante Keras optionnelle.
+- [x] Artefacts entraînés présents (`ml/artifacts/iforest.joblib`, `model_metadata.json`) + `mlruns/` — non versionnés (gitignore).
+- [x] Rapport de drift déjà généré (`reports/drift_report.html`, `drift_summary.json`) — non versionné.
+- [x] Tests : `test_ml_train.py` (5 tests, passent — dont round-trip de l'artefact entraîné).
+- [ ] ⚠️ Pas de test dédié pour `ml/score.py` ni `ml/drift_report.py` (fonctions non couvertes).
+
+### 4. DAG Airflow — 🟡 PARTIEL
+- [x] `dags/qc_pipeline_dag.py` (119 l) — DAG complet : ingest → load → dbt → train → score → drift, imports paresseux. **Code réel.**
+- [x] Test `test_dag_file_compiles` passe (compilation Python).
+- [ ] ⚠️ **Airflow non installé** dans le venv → `test_dag_structure` **SKIPPED** (structure/cycles non vérifiés). Dépendance isolée dans `requirements-airflow.txt`, non installée.
+- [ ] DAG jamais exécuté dans un vrai scheduler Airflow (pas de `airflow_home` local).
+- **Pour clôturer** : installer `requirements-airflow.txt` (venv séparé) et faire passer `test_dag_structure`, ou documenter l'exécution via docker-compose (étape 7).
+
+### 5. API FastAPI `/predict` — 🟡 PARTIEL
+- [x] `api/schemas.py` (56 l) — `Health/Predict/Ask` Request/Response + `Citation`. **Code réel.**
+- [x] `api/settings.py` (31 l) — settings pydantic depuis `.env`. **Code réel.**
+- [ ] ⬜ **Aucune application FastAPI câblée** : pas de `api/main.py`, aucune instance `FastAPI()`, aucune route `/health`, `/predict`, `/ask` (`grep` confirmé négatif).
+- [ ] ⬜ Aucun test d'API (pas de client `httpx`/`TestClient`).
+- **Pour clôturer** : créer `api/main.py` avec l'app + routes `/health` et `/predict` (branchées sur `ml/registry` + `ml/score`), puis tests `TestClient`.
+
+### 6. RAG `/ask` — ⬜ MANQUANT
+- [x] Schémas `AskRequest`/`AskResponse`/`Citation` présents (dans `api/schemas.py`).
+- [ ] ⬜ `rag/` ne contient qu'un `__init__.py` **vide** + `vectorstore/.gitkeep`.
+- [ ] ⬜ `rag/ingest.py` **absent** alors que le Makefile appelle `python -m rag.ingest` (`make rag-index` casserait).
+- [ ] ⬜ Aucune chaîne LangChain, aucun embedding, aucun retriever, aucune route `/ask`.
+- **Pour clôturer** : `rag/ingest.py` (embeddings locaux MiniLM → ChromaDB depuis `data/capa`), chaîne de retrieval + LLM avec citations, route `/ask` dans l'API, tests.
+
+### 7. Docker / docker-compose — ⬜ MANQUANT
+- [ ] ⬜ Aucun `Dockerfile`, aucun `docker-compose.yml` (recherche globale négative).
+- [ ] ⬜ `make up` / `make down` référencent `docker compose` sans fichier compose → échoueraient.
+- **Pour clôturer** : `Dockerfile` API + `docker-compose.yml` (API + éventuellement Airflow/MLflow).
+
+### 8. CI GitHub Actions — ⬜ MANQUANT
+- [ ] ⬜ `.github/` **vide** (pas de `workflows/ci.yml`).
+- [ ] ⬜ Le badge CI du README pointe vers un workflow inexistant.
+- **Pour clôturer** : `.github/workflows/ci.yml` (ruff check + format --check + pytest).
+
+### 9. README — ✅ FAIT
+- [x] `README.md` complet : objectif, stack, architecture ASCII, démarrage, endpoints, licence. **Rédigé.**
+- [ ] ⚠️ Section « Résultats » = placeholder (à remplir après entraînement).
+- [ ] ⚠️ Renvoie vers `docs/architecture.md` et `docs/validation.md` qui **n'existent pas encore**.
+
+### 10. docs/validation.md — ⬜ MANQUANT
+- [ ] ⬜ `docs/` ne contient que `img/.gitkeep`.
+- [ ] ⬜ Ni `docs/validation.md` ni `docs/architecture.md` (tous deux liés depuis le README).
+- **Pour clôturer** : `docs/validation.md` (objectif, données, critères d'acceptation, jeu de test figé, traçabilité GxP) + `docs/architecture.md`.
+
+---
+
+## État des tests (pytest)
+
+`.venv/bin/pytest` → **16 passés, 1 ignoré (skipped)**, 0 échec.
+
+| Fichier | Tests | Résultat |
+|---------|-------|----------|
+| `test_ingestion.py` | 6 | ✅ tous passent |
+| `test_dbt_models.py` | 4 | ✅ tous passent |
+| `test_ml_train.py` | 5 | ✅ tous passent |
+| `test_dag.py` | 2 | 🟡 1 passe (`compiles`), 1 **skipped** (`structure` — airflow non installé) |
+
+**Zones sans aucun test :** API (non implémentée), RAG (non implémenté), `ml/score.py`, `ml/drift_report.py`.
+
+---
+
+## Prochaines actions (étapes MANQUANTES/PARTIELLES, une par une, commit après chacune)
+
+1. **Étape 5** — App FastAPI `api/main.py` + `/health` + `/predict` + tests.
+2. **Étape 6** — RAG : `rag/ingest.py`, chaîne + `/ask` + tests.
+3. **Étape 7** — `Dockerfile` + `docker-compose.yml`.
+4. **Étape 8** — `.github/workflows/ci.yml`.
+5. **Étape 10** — `docs/validation.md` (+ `docs/architecture.md`).
+6. **Étape 4** — finaliser le DAG (test structure avec airflow installé / via compose).
