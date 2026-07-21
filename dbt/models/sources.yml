@@ -1,0 +1,22 @@
+version: 2
+
+sources:
+  - name: raw
+    description: "Données SECOM brutes chargées par l'étape d'ingestion."
+    schema: raw
+    tables:
+      - name: secom_sensors
+        description: "590 signaux de capteurs, une ligne par observation."
+        columns:
+          - name: obs_id
+            description: "Identifiant d'observation (0-indexé)."
+            tests:
+              - not_null
+              - unique
+      - name: secom_labels
+        description: "Label qualité (-1 conforme / 1 non conforme) et horodatage."
+        columns:
+          - name: obs_id
+            tests:
+              - not_null
+              - unique

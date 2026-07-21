@@ -1,0 +1,7 @@
+# Airflow est volumineux et impose ses propres contraintes de versions.
+# Installation séparée pour garder l'environnement de dev / CI léger.
+#
+#   pip install "apache-airflow==2.9.3" \
+#     --constraint "https://raw.githubusercontent.com/apache/airflow/constraints-2.9.3/constraints-3.11.txt"
+#
+apache-airflow==2.9.3

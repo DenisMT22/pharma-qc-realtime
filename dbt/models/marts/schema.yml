@@ -1,0 +1,24 @@
+version: 2
+
+models:
+  - name: fct_sensor_features
+    description: >
+      Table de features par observation : identifiants, horodatage, features
+      temporelles, label qualité et les 590 signaux capteurs. Source unique de
+      vérité pour l'entraînement et le scoring d'anomalies.
+    columns:
+      - name: obs_id
+        description: "Identifiant d'observation."
+        tests:
+          - not_null
+          - unique
+      - name: is_fail
+        description: "Cible binaire : 1 = non conforme, 0 = conforme."
+        tests:
+          - not_null
+          - accepted_values:
+              values: [0, 1]
+      - name: measured_at
+        description: "Horodatage de la mesure."
+        tests:
+          - not_null

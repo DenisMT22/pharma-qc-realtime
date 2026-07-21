@@ -1,0 +1,22 @@
+# Profil dbt ciblant DuckDB (le même fichier que celui produit par l'ingestion).
+# La structure est volontairement proche d'un profil Snowflake : changer le
+# bloc `outputs.dev` pour type: snowflake suffit à migrer la cible.
+pharma_qc:
+  target: dev
+  outputs:
+    dev:
+      type: duckdb
+      path: "../data/warehouse/pharma_qc.duckdb"
+      threads: 4
+
+    # Exemple de cible Snowflake (désactivée) — pour illustrer la portabilité :
+    # snowflake:
+    #   type: snowflake
+    #   account: "{{ env_var('SNOWFLAKE_ACCOUNT') }}"
+    #   user: "{{ env_var('SNOWFLAKE_USER') }}"
+    #   password: "{{ env_var('SNOWFLAKE_PASSWORD') }}"
+    #   role: TRANSFORMER
+    #   database: PHARMA_QC
+    #   warehouse: COMPUTE_WH
+    #   schema: public
+    #   threads: 4

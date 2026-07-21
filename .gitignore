@@ -1,0 +1,42 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+.pytest_cache/
+.ruff_cache/
+
+# Données & artefacts (régénérables)
+data/raw/*
+data/warehouse/*
+data/capa/*
+!data/raw/.gitkeep
+!data/warehouse/.gitkeep
+!data/capa/.gitkeep
+
+# ML / RAG (artefacts régénérables : `make train`, `make drift`, `make rag-index`)
+mlruns/
+mlartifacts/
+ml/artifacts/*
+!ml/artifacts/.gitkeep
+reports/*
+!reports/.gitkeep
+rag/vectorstore/*
+!rag/vectorstore/.gitkeep
+
+# dbt
+dbt/target/
+dbt/dbt_packages/
+dbt/logs/
+
+# Secrets & env
+.env
+
+# Airflow (runtime local)
+airflow_home/
+
+# OS / IDE
+.DS_Store
+.idea/
+.vscode/
