@@ -34,3 +34,7 @@ ignore = ["E501"]
 
 [tool.ruff.lint.isort]
 known-first-party = ["ingestion", "ml", "api", "rag"]
+
+[tool.ruff.lint.flake8-bugbear]
+# Les injections FastAPI (Depends/Query/…) en valeur par défaut sont idiomatiques.
+extend-immutable-calls = ["fastapi.Depends", "fastapi.Query", "fastapi.Path", "fastapi.Body"]

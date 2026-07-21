@@ -2,10 +2,13 @@
 
 from __future__ import annotations
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 
 class HealthResponse(BaseModel):
+    # Les champs `model_*` sont volontaires ; on lève la protection Pydantic.
+    model_config = ConfigDict(protected_namespaces=())
+
     status: str = Field(examples=["ok"])
     model_loaded: bool
     model_version: str | None = None
@@ -27,6 +30,8 @@ class PredictRequest(BaseModel):
 
 
 class PredictResponse(BaseModel):
+    model_config = ConfigDict(protected_namespaces=())
+
     obs_id: int | None = None
     anomaly_score: float = Field(description="Score d'anomalie (élevé = plus anormal).")
     is_anomaly: bool = Field(description="Vrai si l'observation est signalée comme anomalie.")

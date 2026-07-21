@@ -12,7 +12,7 @@
 | 2 | Modèles dbt (staging → intermediate → marts) | ✅ FAIT |
 | 3 | Entraînement + MLflow | ✅ FAIT |
 | 4 | DAG Airflow | 🟡 PARTIEL |
-| 5 | API FastAPI `/predict` | 🟡 PARTIEL |
+| 5 | API FastAPI `/predict` | ✅ FAIT |
 | 6 | RAG `/ask` | ⬜ MANQUANT |
 | 7 | Docker / docker-compose | ⬜ MANQUANT |
 | 8 | CI GitHub Actions | ⬜ MANQUANT |
@@ -58,12 +58,14 @@
 - [ ] DAG jamais exécuté dans un vrai scheduler Airflow (pas de `airflow_home` local).
 - **Pour clôturer** : installer `requirements-airflow.txt` (venv séparé) et faire passer `test_dag_structure`, ou documenter l'exécution via docker-compose (étape 7).
 
-### 5. API FastAPI `/predict` — 🟡 PARTIEL
-- [x] `api/schemas.py` (56 l) — `Health/Predict/Ask` Request/Response + `Citation`. **Code réel.**
-- [x] `api/settings.py` (31 l) — settings pydantic depuis `.env`. **Code réel.**
-- [ ] ⬜ **Aucune application FastAPI câblée** : pas de `api/main.py`, aucune instance `FastAPI()`, aucune route `/health`, `/predict`, `/ask` (`grep` confirmé négatif).
-- [ ] ⬜ Aucun test d'API (pas de client `httpx`/`TestClient`).
-- **Pour clôturer** : créer `api/main.py` avec l'app + routes `/health` et `/predict` (branchées sur `ml/registry` + `ml/score`), puis tests `TestClient`.
+### 5. API FastAPI `/predict` — ✅ FAIT
+- [x] `api/schemas.py` — `Health/Predict/Ask` Request/Response + `Citation` (namespace `model_` déprotégé).
+- [x] `api/settings.py` — settings pydantic depuis `.env`.
+- [x] **`api/main.py`** — app FastAPI (`create_app`), routes `/health` et `/predict` branchées sur `ml/registry.load_model`, gestion 503 si modèle absent, modèle injectable (`Depends(get_model)`). **Code réel.**
+- [x] Démarrage vérifié : `uvicorn api.main:app` → `/docs` HTTP 200, `/health` `{status:ok}`, `/predict` renvoie un score sur le vrai modèle (`IsolationForest-nfeat442`).
+- [x] Tests : `test_api.py` (9 tests) via `TestClient` + faux modèle injecté (indépendants de l'artefact → verts en CI) + 1 test d'intégration sur le vrai modèle.
+- [x] Config ruff : `Depends`/`Query`/… déclarés immuables (bugbear B008).
+- ⏳ Route `/ask` = étape 6.
 
 ### 6. RAG `/ask` — ⬜ MANQUANT
 - [x] Schémas `AskRequest`/`AskResponse`/`Citation` présents (dans `api/schemas.py`).
