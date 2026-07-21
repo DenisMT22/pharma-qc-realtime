@@ -22,7 +22,8 @@ uvicorn[standard]==0.30.3
 pydantic==2.8.2
 pydantic-settings==2.4.0
 
-# --- RAG ---
+# --- RAG (100 % local : embeddings sentence-transformers + génération Ollama) ---
+# La génération passe par l'API HTTP d'Ollama via httpx (aucune clé API).
 langchain==0.2.12
 langchain-core==0.2.29
 langchain-chroma==0.1.2

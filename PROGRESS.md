@@ -13,7 +13,7 @@
 | 3 | Entraînement + MLflow | ✅ FAIT |
 | 4 | DAG Airflow | 🟡 PARTIEL |
 | 5 | API FastAPI `/predict` | ✅ FAIT |
-| 6 | RAG `/ask` | ⬜ MANQUANT |
+| 6 | RAG `/ask` (100 % local, Ollama) | ✅ FAIT |
 | 7 | Docker / docker-compose | ⬜ MANQUANT |
 | 8 | CI GitHub Actions | ⬜ MANQUANT |
 | 9 | README | ✅ FAIT |
@@ -67,12 +67,18 @@
 - [x] Config ruff : `Depends`/`Query`/… déclarés immuables (bugbear B008).
 - ⏳ Route `/ask` = étape 6.
 
-### 6. RAG `/ask` — ⬜ MANQUANT
-- [x] Schémas `AskRequest`/`AskResponse`/`Citation` présents (dans `api/schemas.py`).
-- [ ] ⬜ `rag/` ne contient qu'un `__init__.py` **vide** + `vectorstore/.gitkeep`.
-- [ ] ⬜ `rag/ingest.py` **absent** alors que le Makefile appelle `python -m rag.ingest` (`make rag-index` casserait).
-- [ ] ⬜ Aucune chaîne LangChain, aucun embedding, aucun retriever, aucune route `/ask`.
-- **Pour clôturer** : `rag/ingest.py` (embeddings locaux MiniLM → ChromaDB depuis `data/capa`), chaîne de retrieval + LLM avec citations, route `/ask` dans l'API, tests.
+### 6. RAG `/ask` — ✅ FAIT (100 % local, aucune clé API)
+- [x] Schémas `AskRequest`/`AskResponse`/`Citation` (dans `api/schemas.py`).
+- [x] **`rag/config.py`** — config locale (Ollama host/model, embeddings, chemins, seuil de pertinence).
+- [x] **`rag/documents.py`** — parsing frontmatter + découpage par section des fiches CAPA (sans dépendance lourde, testable).
+- [x] **`rag/ingest.py`** — index ChromaDB via embeddings sentence-transformers locaux (`make rag-index` = `python -m rag.ingest`). **Code réel.**
+- [x] **`rag/llm.py`** — client Ollama (httpx) avec `check_available()` : **message clair si service arrêté / modèle non téléchargé** (`OllamaError`).
+- [x] **`rag/chain.py`** — chaîne retrieval + génération : citations obligatoires (dédupliquées) + **repli « contexte insuffisant »** sous le seuil de pertinence ; retriever/LLM injectables.
+- [x] **Route `/ask`** dans `api/main.py` (answerer injectable, handler 503 si Ollama indisponible).
+- [x] Génération 100 % locale : embeddings sentence-transformers + **Ollama** (`OLLAMA_MODEL`, défaut `llama3.2:3b`). Aucune dépendance à un fournisseur LLM externe (retirée de `requirements.txt`).
+- [x] `.env.example` mis à jour (`OLLAMA_HOST`/`OLLAMA_MODEL`, plus de clé API) ; README : section installation Ollama + `ollama pull llama3.2:3b` + badge.
+- [x] Tests : `test_rag.py` (14 tests) — parsing, prompt, garde-fous (fallback/seuil), citations, message Ollama injoignable, endpoint `/ask` (faux answerer) → verts sans ChromaDB/Ollama.
+- ⚠️ Imports lourds (langchain/chroma/sentence-transformers) **paresseux** ; non installés dans ce venv (via `make setup`). L'exécution réelle du RAG nécessite `make setup` + `make rag-index` + Ollama lancé.
 
 ### 7. Docker / docker-compose — ⬜ MANQUANT
 - [ ] ⬜ Aucun `Dockerfile`, aucun `docker-compose.yml` (recherche globale négative).

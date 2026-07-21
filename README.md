@@ -15,7 +15,7 @@
 ![FastAPI](https://img.shields.io/badge/FastAPI-009688?logo=fastapi&logoColor=white)
 ![LangChain](https://img.shields.io/badge/LangChain-1C3C3C?logo=langchain&logoColor=white)
 ![ChromaDB](https://img.shields.io/badge/Chroma-FF6F61)
-![LLM](https://img.shields.io/badge/LLM-API%20distante-D97757)
+![Ollama](https://img.shields.io/badge/Ollama-local%20LLM-000000?logo=ollama&logoColor=white)
 ![Docker](https://img.shields.io/badge/Docker-2496ED?logo=docker&logoColor=white)
 
 > Détection d'anomalies QC en temps quasi-réel sur ligne pharmaceutique :
@@ -44,7 +44,7 @@ sert de proxy réaliste de capteurs de ligne de production ; le corpus CAPA est
 | Tracking ML        | MLflow                                         |
 | Drift              | Evidently                                      |
 | API                | FastAPI + Pydantic                             |
-| RAG                | LangChain + ChromaDB + LLM distant (API)       |
+| RAG                | LangChain + ChromaDB + Ollama (LLM local)      |
 | Embeddings         | sentence-transformers (local, hors-ligne)      |
 | Conteneurs         | Docker + docker-compose                        |
 | CI                 | GitHub Actions (ruff + pytest)                 |
@@ -62,15 +62,38 @@ SECOM (UCI) ──► ingestion ──► DuckDB ──► dbt (staging → inte
                     FastAPI  /predict
 
 Corpus CAPA (.md) ─► embeddings locaux ─► ChromaDB ─► LangChain ─► FastAPI /ask
+                                                          │
+                                                    Ollama (LLM local)
 ```
 
 Schéma détaillé : [`docs/architecture.md`](docs/architecture.md).
+
+## RAG 100 % local (Ollama)
+
+Le RAG (`/ask`) ne dépend d'**aucune API externe ni clé** : les embeddings
+tournent en local (sentence-transformers) et la génération via **Ollama** sur la
+machine hôte — utile pour la **confidentialité des données** (on-prem).
+
+Prérequis (à installer une seule fois) :
+
+```bash
+# 1. Installer Ollama : https://ollama.com/download (macOS/Linux/Windows)
+# 2. Télécharger le modèle par défaut (léger, adapté à un portable) :
+ollama pull llama3.2:3b
+# 3. Vérifier que le service tourne (démarré automatiquement, sinon) :
+ollama serve
+```
+
+Le modèle est configurable via la variable `OLLAMA_MODEL` du `.env`
+(défaut `llama3.2:3b`). L'API vérifie au démarrage d'une requête `/ask`
+qu'Ollama est joignable et renvoie un message clair sinon (503).
 
 ## Démarrage rapide
 
 ```bash
 make setup            # venv (python3.11) + requirements
-cp .env.example .env  # renseigner LLM_API_KEY
+cp .env.example .env  # aucune clé API requise (RAG 100 % local)
+ollama pull llama3.2:3b  # LLM local pour /ask (voir section ci-dessus)
 make ingest           # SECOM + corpus CAPA + DuckDB
 make dbt              # transformations
 make train            # entraînement + MLflow

@@ -11,14 +11,8 @@ class Settings(BaseSettings):
     api_title: str = "Pharma QC Realtime API"
     api_version: str = "0.1.0"
 
-    # RAG (utilisé par /ask).
-    llm_api_key: str = ""
-    rag_model: str = "remote-llm-model"
-    rag_max_tokens: int = 1024
-    rag_top_k: int = 4
-    embedding_model: str = "sentence-transformers/all-MiniLM-L6-v2"
-    chroma_dir: str = "rag/vectorstore"
-    capa_dir: str = "data/capa"
+    # La configuration du RAG (Ollama, embeddings, chemins) est centralisée
+    # dans `rag/config.py` (source unique, lue depuis l'environnement).
 
 
 _settings: Settings | None = None

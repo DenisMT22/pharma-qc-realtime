@@ -1,10 +1,12 @@
-"""Application FastAPI : service de scoring d'anomalies QC.
+"""Application FastAPI : service de scoring d'anomalies QC + RAG CAPA.
 
 Expose :
     GET  /health   — état du service et version du modèle chargé
     POST /predict  — score d'anomalie pour un vecteur de capteurs
+    POST /ask       — question déviations / CAPA, réponse locale avec citations
 
-La route ``/ask`` (RAG) sera ajoutée à l'étape 6.
+Le RAG est 100 % local (embeddings sentence-transformers + génération Ollama),
+sans clé API ni service externe.
 
 Démarrage local :
     uvicorn api.main:app --reload
@@ -13,14 +15,26 @@ Démarrage local :
 
 from __future__ import annotations
 
+from collections.abc import Callable
+
 import numpy as np
 import pandas as pd
 from fastapi import Depends, FastAPI, Request
 from fastapi.responses import JSONResponse
 
-from api.schemas import HealthResponse, PredictRequest, PredictResponse
+from api.schemas import (
+    AskRequest,
+    AskResponse,
+    Citation,
+    HealthResponse,
+    PredictRequest,
+    PredictResponse,
+)
 from api.settings import get_settings
 from ml.registry import LoadedModel, ModelNotTrainedError, load_model
+from rag.chain import RagAnswer
+from rag.chain import answer as rag_answer
+from rag.llm import OllamaError
 
 
 def model_version(model: LoadedModel) -> str:
@@ -40,6 +54,14 @@ def get_model() -> LoadedModel:
     return load_model()
 
 
+def get_answerer() -> Callable[[str], RagAnswer]:
+    """Dépendance FastAPI : fournit la fonction de réponse RAG.
+
+    Injectable dans les tests pour éviter toute dépendance à ChromaDB / Ollama.
+    """
+    return rag_answer
+
+
 def create_app() -> FastAPI:
     settings = get_settings()
     app = FastAPI(
@@ -53,6 +75,11 @@ def create_app() -> FastAPI:
 
     @app.exception_handler(ModelNotTrainedError)
     async def _model_not_trained_handler(_: Request, exc: ModelNotTrainedError):
+        return JSONResponse(status_code=503, content={"detail": str(exc)})
+
+    @app.exception_handler(OllamaError)
+    async def _ollama_error_handler(_: Request, exc: OllamaError):
+        # Service de génération local indisponible : message actionnable.
         return JSONResponse(status_code=503, content={"detail": str(exc)})
 
     @app.get("/health", response_model=HealthResponse, tags=["service"])
@@ -84,6 +111,31 @@ def create_app() -> FastAPI:
             is_anomaly=is_anomaly,
             n_features_provided=len(provided),
             model_version=model_version(model),
+        )
+
+    @app.post("/ask", response_model=AskResponse, tags=["rag"])
+    def ask(
+        req: AskRequest,
+        answerer: Callable[[str], RagAnswer] = Depends(get_answerer),
+    ) -> AskResponse:
+        """Répond à une question déviations / CAPA avec citations obligatoires.
+
+        Si aucun extrait pertinent n'est trouvé, renvoie le repli « contexte
+        insuffisant » (``context_found=false``, sans citation). Retourne 503 si
+        le service de génération local (Ollama) est indisponible.
+        """
+        result = answerer(req.question)
+        return AskResponse(
+            answer=result.answer,
+            citations=[
+                Citation(
+                    source=c.source,
+                    deviation_id=c.deviation_id,
+                    excerpt=c.excerpt,
+                )
+                for c in result.citations
+            ],
+            context_found=result.context_found,
         )
 
     return app
