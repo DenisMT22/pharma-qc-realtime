@@ -1,0 +1,69 @@
+# Stack locale : API de scoring + RAG, et Airflow pour l'orchestration du DAG.
+#
+# Ollama tourne sur la MACHINE HÔTE (pas dans un conteneur). Les services y
+# accèdent via http://host.docker.internal:11434 (OLLAMA_BASE_URL). Sur Linux,
+# `extra_hosts: host.docker.internal:host-gateway` rend ce nom résolvable ;
+# sur Docker Desktop (macOS/Windows) il l'est nativement.
+
+services:
+  api:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: pharma-qc-api
+    ports:
+      - "8000:8000"
+    environment:
+      OLLAMA_BASE_URL: "http://host.docker.internal:11434"
+      OLLAMA_MODEL: "llama3.2:3b"
+    volumes:
+      # Volumes NOMMÉS uniquement (pas de bind-mount) : le partage de fichiers
+      # de Docker Desktop sur macOS ne fournit pas le verrouillage exigé par
+      # SQLite/ChromaDB et échoue sur les dossiers protégés (~/Documents),
+      # ce qui rendait les lectures impossibles (« Resource deadlock avoided »).
+      #
+      # Modèle d'anomalie (pour /predict), peuplé depuis l'hôte via :
+      #   docker compose cp ml/artifacts/. api:/app/ml/artifacts/
+      - model_artifacts:/app/ml/artifacts
+      # Corpus CAPA + index ChromaDB (pour /ask), régénérés dans le conteneur :
+      #   docker compose exec api python -m ingestion.generate_capa_corpus
+      #   docker compose exec api python -m rag.ingest
+      - capa_corpus:/app/data/capa
+      - rag_index:/app/rag/vectorstore
+      # Cache des modèles d'embedding, pour éviter un re-téléchargement.
+      - hf_cache:/app/.hf_cache
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    restart: unless-stopped
+
+  airflow:
+    build:
+      context: .
+      dockerfile: docker/airflow.Dockerfile
+    image: pharma-qc-airflow
+    command: standalone
+    ports:
+      # Port hôte 8081 : 8080 peut déjà être pris par une autre stack Airflow.
+      - "8081:8080"
+    environment:
+      AIRFLOW__CORE__LOAD_EXAMPLES: "false"
+      AIRFLOW__CORE__EXECUTOR: "SequentialExecutor"
+      # Le DAG et le code projet sont montés sous /opt/airflow/project :
+      # PROJECT_ROOT (dags/..) y résout ingestion/, ml/, dbt/, data/.
+      AIRFLOW__CORE__DAGS_FOLDER: "/opt/airflow/project/dags"
+      OLLAMA_BASE_URL: "http://host.docker.internal:11434"
+      OLLAMA_MODEL: "llama3.2:3b"
+      PYTHONPATH: "/opt/airflow/project"
+    volumes:
+      - ./:/opt/airflow/project
+      - airflow_db:/opt/airflow
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    restart: unless-stopped
+
+volumes:
+  airflow_db:
+  model_artifacts:
+  capa_corpus:
+  rag_index:
+  hf_cache:

@@ -1,0 +1,18 @@
+# Contexte de build minimal : on exclut le lourd et le régénérable.
+.venv/
+.git/
+.github/
+.pytest_cache/
+.ruff_cache/
+__pycache__/
+*.pyc
+mlruns/
+mlartifacts/
+dbt/target/
+dbt/logs/
+docs/
+reports/
+*.md
+!README.md
+.env
+.DS_Store

@@ -1,0 +1,15 @@
+# Dépendances des tâches du DAG, ajoutées à l'image Airflow.
+# Volontairement NON épinglées : les versions sont gouvernées par le fichier de
+# contraintes officiel d'Airflow 2.9.3 (voir airflow.Dockerfile), ce qui évite
+# les conflits. Sous-ensemble restreint (pas de FastAPI/RAG/torch).
+pandas
+numpy
+scikit-learn
+duckdb
+joblib
+dbt-core
+dbt-duckdb
+mlflow
+evidently
+# Pour lancer la suite DAG dans le conteneur (test de structure non skippé).
+pytest

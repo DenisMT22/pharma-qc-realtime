@@ -1,3 +1,7 @@
+# --- Build backend ---
+# setuptools >= 81 supprime pkg_resources, encore importé par dbt/mlflow.
+setuptools<81
+
 # --- Core data / ML ---
 pandas==2.2.2
 numpy==1.26.4

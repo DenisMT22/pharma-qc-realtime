@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import httpx
 
-from rag.config import OLLAMA_HOST, OLLAMA_MODEL, RAG_MAX_TOKENS
+from rag.config import OLLAMA_BASE_URL, OLLAMA_MODEL, RAG_MAX_TOKENS
 
 
 class OllamaError(RuntimeError):
@@ -21,7 +21,7 @@ class OllamaClient:
 
     def __init__(
         self,
-        host: str = OLLAMA_HOST,
+        host: str = OLLAMA_BASE_URL,
         model: str = OLLAMA_MODEL,
         timeout: float = 120.0,
     ) -> None:

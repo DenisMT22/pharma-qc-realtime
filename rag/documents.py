@@ -44,14 +44,23 @@ def parse_frontmatter(content: str) -> tuple[dict[str, str], str]:
     return meta, content
 
 
+def _extract_title(body: str) -> str:
+    """Retourne le titre H1 (``# …``) de la fiche, ou une chaîne vide."""
+    for line in body.splitlines():
+        if line.startswith("# ") and not line.startswith("## "):
+            return line[2:].strip()
+    return ""
+
+
 def _split_sections(body: str) -> list[tuple[str, str]]:
     """Découpe le corps en (titre_section, contenu) sur les en-têtes ``## ``.
 
-    Le contenu précédant la première section ``## `` (titre H1, préambule) est
-    rattaché à une section « Résumé ».
+    Les lignes de titre H1 (``# …``) sont ignorées : elles n'ont pas de valeur
+    de contenu propre et pollueraient la recherche par des chunks « titre seul ».
+    Le préambule éventuel (hors H1) est rattaché à une section « Contexte ».
     """
     sections: list[tuple[str, str]] = []
-    current_title = "Résumé"
+    current_title = "Contexte"
     current_lines: list[str] = []
 
     def flush() -> None:
@@ -64,6 +73,8 @@ def _split_sections(body: str) -> list[tuple[str, str]]:
             flush()
             current_title = line[3:].strip()
             current_lines = []
+        elif line.startswith("# "):
+            continue  # titre H1 : ignoré (repris via _extract_title)
         else:
             current_lines.append(line)
     flush()
@@ -71,15 +82,18 @@ def _split_sections(body: str) -> list[tuple[str, str]]:
 
 
 def parse_capa_file(path: Path) -> list[CapaChunk]:
-    """Parse une fiche CAPA en une liste de chunks (un par section)."""
+    """Parse une fiche CAPA en une liste de chunks (un par section utile)."""
     content = path.read_text(encoding="utf-8")
     meta, body = parse_frontmatter(content)
     deviation_id = meta.get("deviation_id", path.stem)
+    title = _extract_title(body)
 
     chunks: list[CapaChunk] = []
-    for title, section_body in _split_sections(body):
-        # On préfixe l'identifiant pour ancrer chaque chunk à sa déviation.
-        text = f"[{deviation_id}] {title}\n{section_body}"
+    for section, section_body in _split_sections(body):
+        # Chaque chunk porte l'identifiant + le titre de la fiche (contexte pour
+        # l'embedding) suivi du contenu réel de la section.
+        header = f"[{deviation_id}] {title} — {section}".strip(" —")
+        text = f"{header}\n{section_body}"
         excerpt = section_body.replace("\n", " ").strip()
         if len(excerpt) > EXCERPT_MAX_CHARS:
             excerpt = excerpt[: EXCERPT_MAX_CHARS - 1].rstrip() + "…"
@@ -88,7 +102,7 @@ def parse_capa_file(path: Path) -> list[CapaChunk]:
                 text=text,
                 source=path.name,
                 deviation_id=deviation_id,
-                section=title,
+                section=section,
                 excerpt=excerpt,
             )
         )

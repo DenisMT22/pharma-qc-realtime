@@ -11,15 +11,16 @@
 | 1 | Ingestion SECOM (+ corpus CAPA, DuckDB) | ✅ FAIT |
 | 2 | Modèles dbt (staging → intermediate → marts) | ✅ FAIT |
 | 3 | Entraînement + MLflow | ✅ FAIT |
-| 4 | DAG Airflow | 🟡 PARTIEL |
+| 4 | DAG Airflow (validé dans Docker) | ✅ FAIT |
 | 5 | API FastAPI `/predict` | ✅ FAIT |
 | 6 | RAG `/ask` (100 % local, Ollama) | ✅ FAIT |
-| 7 | Docker / docker-compose | ⬜ MANQUANT |
+| 7 | Docker / docker-compose | ✅ FAIT |
 | 8 | CI GitHub Actions | ⬜ MANQUANT |
 | 9 | README | ✅ FAIT |
 | 10 | docs/validation.md | ⬜ MANQUANT |
 
-**Reste à faire : étapes 4 (finir), 5 (finir), 6, 7, 8, 10.**
+**Reste à faire : étapes 8 (CI) et 10 (docs), puis finalisation du README
+(chiffres réels, mention « RAG 100 % local / on-prem », liens cassés).**
 
 ---
 
@@ -51,12 +52,14 @@
 - [x] Tests : `test_ml_train.py` (5 tests, passent — dont round-trip de l'artefact entraîné).
 - [ ] ⚠️ Pas de test dédié pour `ml/score.py` ni `ml/drift_report.py` (fonctions non couvertes).
 
-### 4. DAG Airflow — 🟡 PARTIEL
+### 4. DAG Airflow — ✅ FAIT (validé dans Docker)
 - [x] `dags/qc_pipeline_dag.py` (119 l) — DAG complet : ingest → load → dbt → train → score → drift, imports paresseux. **Code réel.**
-- [x] Test `test_dag_file_compiles` passe (compilation Python).
-- [ ] ⚠️ **Airflow non installé** dans le venv → `test_dag_structure` **SKIPPED** (structure/cycles non vérifiés). Dépendance isolée dans `requirements-airflow.txt`, non installée.
-- [ ] DAG jamais exécuté dans un vrai scheduler Airflow (pas de `airflow_home` local).
-- **Pour clôturer** : installer `requirements-airflow.txt` (venv séparé) et faire passer `test_dag_structure`, ou documenter l'exécution via docker-compose (étape 7).
+- [x] Test `test_dag_file_compiles` passe (compilation Python, sans Airflow).
+- [x] **`test_dag_structure` n'est plus skippé dans Docker** : `pytest tests/test_dag.py` dans le conteneur Airflow → **2 passed** (Airflow 2.9.3, Python 3.11.9).
+- [x] **DAG chargé par un vrai scheduler Airflow** : `airflow dags list` →
+      `pharma_qc_pipeline | /opt/airflow/project/dags/qc_pipeline_dag.py | data-eng`.
+- [x] UI Airflow exposée sur `http://localhost:8081` (8080 côté conteneur).
+- ⚠️ En local (hors Docker) le test reste **skippé** : Airflow n'est volontairement pas installé dans le venv (conflits de dépendances macOS). C'est le comportement attendu.
 
 ### 5. API FastAPI `/predict` — ✅ FAIT
 - [x] `api/schemas.py` — `Health/Predict/Ask` Request/Response + `Citation` (namespace `model_` déprotégé).
@@ -78,12 +81,33 @@
 - [x] Génération 100 % locale : embeddings sentence-transformers + **Ollama** (`OLLAMA_MODEL`, défaut `llama3.2:3b`). Aucune dépendance à un fournisseur LLM externe (retirée de `requirements.txt`).
 - [x] `.env.example` mis à jour (`OLLAMA_HOST`/`OLLAMA_MODEL`, plus de clé API) ; README : section installation Ollama + `ollama pull llama3.2:3b` + badge.
 - [x] Tests : `test_rag.py` (14 tests) — parsing, prompt, garde-fous (fallback/seuil), citations, message Ollama injoignable, endpoint `/ask` (faux answerer) → verts sans ChromaDB/Ollama.
-- ⚠️ Imports lourds (langchain/chroma/sentence-transformers) **paresseux** ; non installés dans ce venv (via `make setup`). L'exécution réelle du RAG nécessite `make setup` + `make rag-index` + Ollama lancé.
+- [x] **VALIDÉ EN EXÉCUTION RÉELLE** (hôte et conteneur), pas seulement en tests :
+      index construit (**126 chunks / 18 fiches**) puis question réelle
+      « Quelle est la cause racine des dérives de température au pelliculage ? »
+      → réponse correcte générée par **Ollama `llama3.2:3b` en local** :
+      « défaillance du régulateur PID de la sonde d'air entrant », avec
+      **3 citations** (DEV-2025-1017 / DEV-2025-1009 / DEV-2025-1001) dont les
+      extraits pointent exactement la section « Analyse de cause racine ».
+- [x] Découpage amélioré : les chunks « titre seul » sont supprimés et chaque
+      chunk porte l'identifiant + le titre de la fiche (extraits de citation
+      réellement informatifs). `RAG_TOP_K` par défaut porté à 6.
+- [x] `OLLAMA_BASE_URL` (avec repli `OLLAMA_HOST`) pour viser Ollama sur l'hôte depuis Docker.
+- ⚠️ Imports lourds (langchain/chroma/sentence-transformers) **paresseux** : l'API reste importable sans eux, et les tests restent verts sans ChromaDB/Ollama.
+- ⚠️ Pin **`setuptools<81`** ajouté dans `requirements.txt` : au-delà, `pkg_resources` disparaît et l'import de `mlflow`/`dbt` casse la collecte pytest.
 
-### 7. Docker / docker-compose — ⬜ MANQUANT
-- [ ] ⬜ Aucun `Dockerfile`, aucun `docker-compose.yml` (recherche globale négative).
-- [ ] ⬜ `make up` / `make down` référencent `docker compose` sans fichier compose → échoueraient.
-- **Pour clôturer** : `Dockerfile` API + `docker-compose.yml` (API + éventuellement Airflow/MLflow).
+### 7. Docker / docker-compose — ✅ FAIT
+- [x] **`Dockerfile`** — image API (python:3.11-slim + requirements), `uvicorn api.main:app`.
+- [x] **`docker/airflow.Dockerfile`** — image Airflow 2.9.3 + deps pipeline (`docker/requirements-pipeline.txt`, non épinglées, gouvernées par les contraintes officielles Airflow).
+- [x] **`docker-compose.yml`** — services `api` (8000) et `airflow` (8081→8080, `airflow standalone`).
+- [x] **`.dockerignore`** — contexte de build minimal (exclut `.venv`, `mlruns`, caches).
+- [x] **Accès à Ollama sur l'HÔTE** : `OLLAMA_BASE_URL=http://host.docker.internal:11434` + `extra_hosts: host.docker.internal:host-gateway` (portabilité Linux). **Vérifié depuis le conteneur** : `/api/tags` → `['llama3.2:3b']`.
+- [x] **`POST /ask` depuis le conteneur → HTTP 200**, réponse sourcée (cause racine « défaillance du régulateur PID ») avec 3 citations (DEV-2025-1017 / 1009 / 1001).
+- [x] `docker compose up -d` démarre les 2 services ; `docker compose ps` → `Up`.
+
+**Contraintes d'environnement rencontrées (documentées dans le compose) :**
+- Le port **8080** étant déjà pris par une autre stack Airflow locale, l'UI est mappée sur **8081**.
+- **Aucun bind-mount** pour l'API : le partage de fichiers de Docker Desktop (macOS, projet sous `~/Documents`) échoue en lecture (`Errno 35 Resource deadlock avoided`) et ne fournit pas le verrouillage exigé par SQLite/ChromaDB (`disk I/O error`). On utilise donc des **volumes nommés** (`model_artifacts`, `capa_corpus`, `rag_index`, `hf_cache`), ce qui rend la stack plus portable.
+- Peuplement : `docker compose cp ml/artifacts/. api:/app/ml/artifacts/` (modèle), puis dans le conteneur `python -m ingestion.generate_capa_corpus` et `python -m rag.ingest` (corpus déterministe + index, 126 chunks / 18 fiches — identique à l'hôte).
 
 ### 8. CI GitHub Actions — ⬜ MANQUANT
 - [ ] ⬜ `.github/` **vide** (pas de `workflows/ci.yml`).
@@ -117,11 +141,14 @@
 
 ---
 
-## Prochaines actions (étapes MANQUANTES/PARTIELLES, une par une, commit après chacune)
+## Prochaines actions (une par une, commit après chacune)
 
-1. **Étape 5** — App FastAPI `api/main.py` + `/health` + `/predict` + tests.
-2. **Étape 6** — RAG : `rag/ingest.py`, chaîne + `/ask` + tests.
-3. **Étape 7** — `Dockerfile` + `docker-compose.yml`.
-4. **Étape 8** — `.github/workflows/ci.yml`.
-5. **Étape 10** — `docs/validation.md` (+ `docs/architecture.md`).
-6. **Étape 4** — finaliser le DAG (test structure avec airflow installé / via compose).
+1. ✅ ~~Étape 5 — API `/predict`~~ (commit `7cbe2f7`)
+2. ✅ ~~Étape 6 — RAG `/ask` local~~ (commit `17a95a2`, validé en exécution réelle)
+3. ✅ ~~Étape 7 — Docker/compose~~ (API + Airflow, Ollama hôte via host.docker.internal)
+4. ✅ ~~Étape 4 — DAG validé dans Docker~~ (test non skippé, DAG chargé par le scheduler)
+5. **Étape 8** — `.github/workflows/ci.yml` (ruff + pytest) + réparer le badge CI du README.
+6. **Étape 10** — `docs/validation.md` (protocole GxP) + `docs/architecture.md` (schéma).
+7. **Finalisation README** — remplacer le placeholder « Résultats » par les chiffres
+   réels, ajouter la mention « RAG 100 % local / on-prem (confidentialité) », réparer
+   tous les liens cassés.
