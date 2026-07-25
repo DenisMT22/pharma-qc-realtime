@@ -9,30 +9,34 @@ on:
   push:
     branches: [main]
 
-# Nécessaire pour publier des packages sur ghcr.io via GITHUB_TOKEN.
-permissions:
-  contents: read
-  packages: write
-
 concurrency:
   group: cd-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
   build-and-push:
-    name: Build & push ${{ matrix.image }} -> ghcr.io
+    name: Build & push images -> ghcr.io
     runs-on: ubuntu-latest
-    strategy:
-      matrix:
-        include:
-          - image: pharma-qc-api
-            dockerfile: Dockerfile
-          - image: pharma-qc-airflow
-            dockerfile: docker/airflow.Dockerfile
+    timeout-minutes: 60
+
+    # Permissions au niveau du job : publication de packages via GITHUB_TOKEN.
+    permissions:
+      contents: read
+      packages: write
 
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+
+      # Les images (torch, Airflow) dépassent 3 Go ; le runner n'a que ~14 Go.
+      # On récupère de l'espace en retirant des SDK préinstallés inutiles ici.
+      - name: Free up disk space
+        run: |
+          echo "Avant :"; df -h /
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/lib/android \
+                      /opt/hostedtoolcache/CodeQL "$AGENT_TOOLSDIRECTORY" || true
+          sudo docker image prune --all --force || true
+          echo "Après :"; df -h /
 
       - name: Compute image metadata (owner minuscule, SHA court)
         id: vars
@@ -50,14 +54,35 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Build and push image (SHA court + latest)
+      # --- Image 1/2 : API (FastAPI /predict + /ask) --------------------------
+      - name: Build & push API image
         uses: docker/build-push-action@v6
         with:
           context: .
-          file: ${{ matrix.dockerfile }}
+          file: Dockerfile
           push: true
           tags: |
-            ghcr.io/${{ steps.vars.outputs.owner }}/${{ matrix.image }}:${{ steps.vars.outputs.sha_short }}
-            ghcr.io/${{ steps.vars.outputs.owner }}/${{ matrix.image }}:latest
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
+            ghcr.io/${{ steps.vars.outputs.owner }}/pharma-qc-api:${{ steps.vars.outputs.sha_short }}
+            ghcr.io/${{ steps.vars.outputs.owner }}/pharma-qc-api:latest
+          cache-from: type=gha,scope=api
+          cache-to: type=gha,mode=max,scope=api
+
+      # On récupère l'espace disque entre les deux builds volumineux.
+      - name: Reclaim disk before next image
+        run: |
+          docker builder prune --all --force || true
+          docker image prune --all --force || true
+          df -h /
+
+      # --- Image 2/2 : Airflow (orchestration du DAG) -------------------------
+      - name: Build & push Airflow image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: docker/airflow.Dockerfile
+          push: true
+          tags: |
+            ghcr.io/${{ steps.vars.outputs.owner }}/pharma-qc-airflow:${{ steps.vars.outputs.sha_short }}
+            ghcr.io/${{ steps.vars.outputs.owner }}/pharma-qc-airflow:latest
+          cache-from: type=gha,scope=airflow
+          cache-to: type=gha,mode=max,scope=airflow

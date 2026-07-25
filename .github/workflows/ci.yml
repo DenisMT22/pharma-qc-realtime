@@ -15,6 +15,7 @@ jobs:
   lint-test:
     name: Lint (ruff) + tests (pytest)
     runs-on: ubuntu-latest
+    timeout-minutes: 20
 
     steps:
       - name: Checkout

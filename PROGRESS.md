@@ -119,10 +119,17 @@
 - ⚠️ Slowdown local d'accès-fichier (agent de sécurité sur `~/Documents`, timeouts de lecture intermittents) : sans impact sur la CI GitHub (runner Linux propre) — cause identifiée, hors périmètre code.
 
 **Volet CD (livraison) — ✅ FAIT :**
-- [x] **`.github/workflows/cd.yml`** — sur `push`/merge vers `main` **uniquement** : build des images Docker `api` (Dockerfile) et `airflow` (docker/airflow.Dockerfile) via une matrice, puis **publication sur GHCR** (`ghcr.io`) taguées **SHA court + `latest`**, avec `GITHUB_TOKEN` (`permissions: packages: write`), owner forcé en minuscules, cache Buildx GHA.
+- [x] **`.github/workflows/cd.yml`** — sur `push`/merge vers `main` **uniquement** : build des images Docker `api` (Dockerfile) et `airflow` (docker/airflow.Dockerfile), puis **publication sur GHCR** (`ghcr.io`) taguées **SHA court + `latest`**, avec `GITHUB_TOKEN`, owner forcé en minuscules, cache Buildx GHA.
 - [x] **Honnête** : aucun déploiement cloud (l'app est locale/on-prem) — seulement la publication d'images versionnées réutilisables.
 - [x] README : section « Intégration & livraison continues (CI/CD) » distinguant CI (lint+tests à chaque push) et CD (build+publish sur main).
 - [x] Syntaxe YAML des 2 workflows validée.
+
+**Durcissement CI/CD — ✅ FAIT :**
+- [x] CI : `timeout-minutes: 20` ; actions épinglées (`checkout@v4`, `setup-python@v5`).
+- [x] CI : confirmé qu'**aucun test ne télécharge** (SECOM/UCI ni HuggingFace) — fixtures locales `tests/fixtures/` ; `ingestion.download_secom` n'est importé par aucun test.
+- [x] CI : skips par **absence réelle** sur le runner — Airflow via `importorskip` (paquet absent), Ollama via test **offline-safe** (`127.0.0.1:1` → `OllamaError`), modèle/DuckDB via `.exists()`. Aucun test métier modifié.
+- [x] CD : `permissions: packages: write` **au niveau du job** ; `timeout-minutes: 60`.
+- [x] CD : étape de **libération d'espace disque** (runner ~14 Go, images > 3 Go) avant build ; build/push **séquentiel** API → *reclaim disk* → Airflow ; `setup-buildx-action` + **cache GHA** (scopes `api`/`airflow` séparés).
 
 ### 9. README — ✅ FAIT
 - [x] `README.md` complet : objectif, stack, architecture ASCII, démarrage, endpoints, licence. **Rédigé.**
