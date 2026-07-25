@@ -15,7 +15,7 @@
 | 5 | API FastAPI `/predict` | ✅ FAIT |
 | 6 | RAG `/ask` (100 % local, Ollama) | ✅ FAIT |
 | 7 | Docker / docker-compose | ✅ FAIT |
-| 8 | CI GitHub Actions | ✅ FAIT |
+| 8 | CI + CD GitHub Actions | ✅ FAIT |
 | 9 | README | ✅ FAIT |
 | 10 | docs/validation.md | ⬜ MANQUANT |
 
@@ -117,6 +117,12 @@
 - [x] Concurrence : annulation des exécutions redondantes par branche/PR.
 - [x] Suite locale validée verte : **38 passed, 1 skipped** (airflow).
 - ⚠️ Slowdown local d'accès-fichier (agent de sécurité sur `~/Documents`, timeouts de lecture intermittents) : sans impact sur la CI GitHub (runner Linux propre) — cause identifiée, hors périmètre code.
+
+**Volet CD (livraison) — ✅ FAIT :**
+- [x] **`.github/workflows/cd.yml`** — sur `push`/merge vers `main` **uniquement** : build des images Docker `api` (Dockerfile) et `airflow` (docker/airflow.Dockerfile) via une matrice, puis **publication sur GHCR** (`ghcr.io`) taguées **SHA court + `latest`**, avec `GITHUB_TOKEN` (`permissions: packages: write`), owner forcé en minuscules, cache Buildx GHA.
+- [x] **Honnête** : aucun déploiement cloud (l'app est locale/on-prem) — seulement la publication d'images versionnées réutilisables.
+- [x] README : section « Intégration & livraison continues (CI/CD) » distinguant CI (lint+tests à chaque push) et CD (build+publish sur main).
+- [x] Syntaxe YAML des 2 workflows validée.
 
 ### 9. README — ✅ FAIT
 - [x] `README.md` complet : objectif, stack, architecture ASCII, démarrage, endpoints, licence. **Rédigé.**

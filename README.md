@@ -47,7 +47,7 @@ sert de proxy réaliste de capteurs de ligne de production ; le corpus CAPA est
 | RAG                | LangChain + ChromaDB + Ollama (LLM local)      |
 | Embeddings         | sentence-transformers (local, hors-ligne)      |
 | Conteneurs         | Docker + docker-compose                        |
-| CI                 | GitHub Actions (ruff + pytest)                 |
+| CI / CD            | GitHub Actions (ruff + pytest ; build → GHCR)  |
 
 ## Architecture
 
@@ -111,6 +111,26 @@ make up               # docker-compose (API + services)
 | POST    | `/ask`     | Question QC / CAPA, réponse avec citations         |
 
 Documentation OpenAPI interactive : `http://localhost:8000/docs`.
+
+## Intégration & livraison continues (CI / CD)
+
+Deux workflows GitHub Actions, aux rôles distincts :
+
+| Workflow | Fichier | Déclencheur | Rôle |
+| -------- | ------- | ----------- | ---- |
+| **CI** | [`.github/workflows/ci.yml`](.github/workflows/ci.yml) | chaque `push` et chaque `pull_request` | Qualité : `ruff` (lint + format) puis `pytest`. Les tests nécessitant Airflow, Ollama, un modèle entraîné ou DuckDB se skippent proprement. |
+| **CD** | [`.github/workflows/cd.yml`](.github/workflows/cd.yml) | `push` / merge vers `main` **uniquement** | Livraison : build des images Docker (`api` + `airflow`) et publication sur **GHCR** (`ghcr.io`), taguées par **SHA court** et **`latest`**. |
+
+La **CD ne déploie pas** sur un cloud : l'application est **locale / on-prem**
+(cf. RAG 100 % local). Elle se limite à publier des images versionnées et
+réutilisables via `GITHUB_TOKEN` (`packages: write`).
+
+Images publiées (owner en minuscules) :
+
+```
+ghcr.io/denismt22/pharma-qc-api:latest
+ghcr.io/denismt22/pharma-qc-airflow:latest
+```
 
 ## Résultats
 
