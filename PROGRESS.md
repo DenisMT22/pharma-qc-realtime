@@ -15,7 +15,7 @@
 | 5 | API FastAPI `/predict` | ✅ FAIT |
 | 6 | RAG `/ask` (100 % local, Ollama) | ✅ FAIT |
 | 7 | Docker / docker-compose | ✅ FAIT |
-| 8 | CI GitHub Actions | ⬜ MANQUANT |
+| 8 | CI GitHub Actions | ✅ FAIT |
 | 9 | README | ✅ FAIT |
 | 10 | docs/validation.md | ⬜ MANQUANT |
 
@@ -109,10 +109,14 @@
 - **Aucun bind-mount** pour l'API : le partage de fichiers de Docker Desktop (macOS, projet sous `~/Documents`) échoue en lecture (`Errno 35 Resource deadlock avoided`) et ne fournit pas le verrouillage exigé par SQLite/ChromaDB (`disk I/O error`). On utilise donc des **volumes nommés** (`model_artifacts`, `capa_corpus`, `rag_index`, `hf_cache`), ce qui rend la stack plus portable.
 - Peuplement : `docker compose cp ml/artifacts/. api:/app/ml/artifacts/` (modèle), puis dans le conteneur `python -m ingestion.generate_capa_corpus` et `python -m rag.ingest` (corpus déterministe + index, 126 chunks / 18 fiches — identique à l'hôte).
 
-### 8. CI GitHub Actions — ⬜ MANQUANT
-- [ ] ⬜ `.github/` **vide** (pas de `workflows/ci.yml`).
-- [ ] ⬜ Le badge CI du README pointe vers un workflow inexistant.
-- **Pour clôturer** : `.github/workflows/ci.yml` (ruff check + format --check + pytest).
+### 8. CI GitHub Actions — ✅ FAIT
+- [x] **`.github/workflows/ci.yml`** — sur push/PR vers `main` : setup Python 3.11 (cache pip) → `pip install -r requirements.txt` → `ruff check` + `ruff format --check` → génération du corpus CAPA (déterministe, hors-ligne) → `pytest`.
+- [x] **La CI reflète la réalité** : les tests nécessitant Airflow (`importorskip`), Ollama (erreur de connexion attendue), un modèle entraîné ou DuckDB se **skippent proprement** ; ils ne font pas échouer la CI. Les tests unitaires (faux modèle injecté) passent au vert.
+- [x] Étape de génération du corpus CAPA ajoutée car les `.md` sont gitignorés (sinon le test de parsing du corpus réel échouerait sur un runner propre).
+- [x] **Badge CI réparé** dans le README (`<user>` → `DenisMT22`, lien vers le workflow).
+- [x] Concurrence : annulation des exécutions redondantes par branche/PR.
+- [x] Suite locale validée verte : **38 passed, 1 skipped** (airflow).
+- ⚠️ Slowdown local d'accès-fichier (agent de sécurité sur `~/Documents`, timeouts de lecture intermittents) : sans impact sur la CI GitHub (runner Linux propre) — cause identifiée, hors périmètre code.
 
 ### 9. README — ✅ FAIT
 - [x] `README.md` complet : objectif, stack, architecture ASCII, démarrage, endpoints, licence. **Rédigé.**
@@ -147,7 +151,7 @@
 2. ✅ ~~Étape 6 — RAG `/ask` local~~ (commit `17a95a2`, validé en exécution réelle)
 3. ✅ ~~Étape 7 — Docker/compose~~ (API + Airflow, Ollama hôte via host.docker.internal)
 4. ✅ ~~Étape 4 — DAG validé dans Docker~~ (test non skippé, DAG chargé par le scheduler)
-5. **Étape 8** — `.github/workflows/ci.yml` (ruff + pytest) + réparer le badge CI du README.
+5. ✅ ~~Étape 8 — CI GitHub Actions~~ (ruff + pytest, tests Airflow/Ollama skippés proprement, badge réparé)
 6. **Étape 10** — `docs/validation.md` (protocole GxP) + `docs/architecture.md` (schéma).
 7. **Finalisation README** — remplacer le placeholder « Résultats » par les chiffres
    réels, ajouter la mention « RAG 100 % local / on-prem (confidentialité) », réparer

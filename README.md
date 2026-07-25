@@ -1,6 +1,6 @@
 # pharma-qc-realtime
 
-[![CI](https://github.com/<user>/pharma-qc-realtime/actions/workflows/ci.yml/badge.svg)](https://github.com/<user>/pharma-qc-realtime/actions/workflows/ci.yml)
+[![CI](https://github.com/DenisMT22/pharma-qc-realtime/actions/workflows/ci.yml/badge.svg)](https://github.com/DenisMT22/pharma-qc-realtime/actions/workflows/ci.yml)
 [![Python 3.11](https://img.shields.io/badge/python-3.11-3776AB?logo=python&logoColor=white)](https://www.python.org/)
 [![Code style: Ruff](https://img.shields.io/badge/ruff-lint%20%2B%20format-D7FF64?logo=ruff&logoColor=black)](https://github.com/astral-sh/ruff)
 [![Tests: pytest](https://img.shields.io/badge/tests-pytest-0A9EDC?logo=pytest&logoColor=white)](https://docs.pytest.org/)

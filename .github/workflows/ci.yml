@@ -1,0 +1,50 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+# Annule les exécutions redondantes sur une même branche/PR.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  lint-test:
+    name: Lint (ruff) + tests (pytest)
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: requirements.txt
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+
+      - name: Lint & format check (ruff)
+        run: |
+          ruff check .
+          ruff format --check .
+
+      # Corpus CAPA déterministe et hors-ligne : nécessaire au test qui vérifie
+      # le parsing du corpus réel (les fichiers .md sont gitignorés).
+      - name: Generate CAPA corpus (offline, deterministic)
+        run: python -m ingestion.generate_capa_corpus
+
+      # La suite tourne sans Airflow, sans Ollama, sans modèle entraîné ni
+      # DuckDB : ces tests se skippent proprement (importorskip / gardes), ils
+      # ne font pas échouer la CI. Les tests unitaires (faux modèle injecté,
+      # Ollama injoignable attendu) passent au vert.
+      - name: Run tests (pytest)
+        run: pytest -W ignore::DeprecationWarning
