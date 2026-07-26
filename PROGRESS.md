@@ -17,7 +17,7 @@
 | 7 | Docker / docker-compose | ✅ FAIT |
 | 8 | CI + CD GitHub Actions | ✅ FAIT |
 | 9 | README | ✅ FAIT |
-| 10 | docs (validation.md ✅ · architecture.md ⬜) | 🟡 EN COURS |
+| 10 | docs (validation.md + architecture.md) | ✅ FAIT |
 
 **Reste à faire : étapes 8 (CI) et 10 (docs), puis finalisation du README
 (chiffres réels, mention « RAG 100 % local / on-prem », liens cassés).**
@@ -136,9 +136,10 @@
 - [ ] ⚠️ Section « Résultats » = placeholder (à remplir après entraînement).
 - [ ] ⚠️ Renvoie vers `docs/architecture.md` et `docs/validation.md` qui **n'existent pas encore**.
 
-### 10. docs — 🟡 EN COURS
-- [x] **`docs/validation.md`** — protocole de validation GxP (IQ/OQ/PQ, GAMP 5) : objet/périmètre, système & versions figées (baseline `ca6f2cc`), données (SECOM 1567 obs / 6,64 % défauts, corpus CAPA déterministe), analyse de risque, **critères d'acceptation mesurables**, jeu de test figé, résultats réels (ROC AUC 0,589 assumé, RAG sourcé), **traçabilité** versions/hash/graine, gestion des changements. Langage auditeur qualité. Lien README réparé.
-- [ ] ⬜ `docs/architecture.md` — schéma Mermaid du pipeline + légende (fichier suivant).
+### 10. docs — ✅ FAIT
+- [x] **`docs/validation.md`** — protocole de validation GxP (IQ/OQ/PQ, GAMP 5) : objet/périmètre, système & versions figées (baseline `ca6f2cc`), données (SECOM 1567 obs / 6,64 % défauts, corpus CAPA déterministe), analyse de risque, **critères d'acceptation mesurables**, jeu de test figé, résultats réels (ROC AUC 0,589 assumé, RAG sourcé), **traçabilité** versions/hash/graine, gestion des changements. Langage auditeur qualité.
+- [x] **`docs/architecture.md`** — 2 schémas **Mermaid** (pipeline data/service + chaîne conteneurisation & CI/CD → GHCR), **légende** par composant (rôle + techno), section **correspondance local → cloud** (Airflow→MWAA, DuckDB→Snowflake, volumes→S3, GHCR→ECR…). Mermaid validé structurellement (subgraph/end, crochets, guillemets équilibrés ; syntaxe GitHub-safe).
+- [x] Liens README réparés (les deux fichiers existent et sont pointés).
 
 ---
 
@@ -164,7 +165,7 @@
 3. ✅ ~~Étape 7 — Docker/compose~~ (API + Airflow, Ollama hôte via host.docker.internal)
 4. ✅ ~~Étape 4 — DAG validé dans Docker~~ (test non skippé, DAG chargé par le scheduler)
 5. ✅ ~~Étape 8 — CI GitHub Actions~~ (ruff + pytest, tests Airflow/Ollama skippés proprement, badge réparé)
-6. **Étape 10** — `docs/validation.md` (protocole GxP) + `docs/architecture.md` (schéma).
-7. **Finalisation README** — remplacer le placeholder « Résultats » par les chiffres
-   réels, ajouter la mention « RAG 100 % local / on-prem (confidentialité) », réparer
-   tous les liens cassés.
+6. ✅ ~~Étape 10 — docs~~ (`validation.md` GxP + `architecture.md` Mermaid)
+7. **Finalisation README (étape 9)** — remplacer le placeholder « Résultats » par les
+   chiffres réels, cadrer les métriques + tuning du seuil orienté recall, mention
+   « RAG 100 % local / on-prem (confidentialité) », vérifier tous les liens.
