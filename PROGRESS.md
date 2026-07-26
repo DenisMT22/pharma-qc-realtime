@@ -17,7 +17,7 @@
 | 7 | Docker / docker-compose | ✅ FAIT |
 | 8 | CI + CD GitHub Actions | ✅ FAIT |
 | 9 | README | ✅ FAIT |
-| 10 | docs/validation.md | ⬜ MANQUANT |
+| 10 | docs (validation.md ✅ · architecture.md ⬜) | 🟡 EN COURS |
 
 **Reste à faire : étapes 8 (CI) et 10 (docs), puis finalisation du README
 (chiffres réels, mention « RAG 100 % local / on-prem », liens cassés).**
@@ -136,10 +136,9 @@
 - [ ] ⚠️ Section « Résultats » = placeholder (à remplir après entraînement).
 - [ ] ⚠️ Renvoie vers `docs/architecture.md` et `docs/validation.md` qui **n'existent pas encore**.
 
-### 10. docs/validation.md — ⬜ MANQUANT
-- [ ] ⬜ `docs/` ne contient que `img/.gitkeep`.
-- [ ] ⬜ Ni `docs/validation.md` ni `docs/architecture.md` (tous deux liés depuis le README).
-- **Pour clôturer** : `docs/validation.md` (objectif, données, critères d'acceptation, jeu de test figé, traçabilité GxP) + `docs/architecture.md`.
+### 10. docs — 🟡 EN COURS
+- [x] **`docs/validation.md`** — protocole de validation GxP (IQ/OQ/PQ, GAMP 5) : objet/périmètre, système & versions figées (baseline `ca6f2cc`), données (SECOM 1567 obs / 6,64 % défauts, corpus CAPA déterministe), analyse de risque, **critères d'acceptation mesurables**, jeu de test figé, résultats réels (ROC AUC 0,589 assumé, RAG sourcé), **traçabilité** versions/hash/graine, gestion des changements. Langage auditeur qualité. Lien README réparé.
+- [ ] ⬜ `docs/architecture.md` — schéma Mermaid du pipeline + légende (fichier suivant).
 
 ---
 
