@@ -137,6 +137,24 @@ docker compose exec api python -m ingestion.generate_capa_corpus
 docker compose exec api python -m rag.ingest                # index pour /ask
 ```
 
+Le conteneur API tourne en **utilisateur non privilégié** (`appuser`, UID 10001).
+Si vous avez lancé la stack **avant** ce durcissement, les volumes nommés
+existants appartiennent à `root` et l'API ne pourra plus y écrire. Une seule
+commande suffit à les migrer (aucune donnée perdue) :
+
+```bash
+docker compose down
+docker run --rm -u 0 \
+  -v pharma-qc-realtime_rag_index:/v/rag_index \
+  -v pharma-qc-realtime_hf_cache:/v/hf_cache \
+  -v pharma-qc-realtime_capa_corpus:/v/capa_corpus \
+  -v pharma-qc-realtime_model_artifacts:/v/model_artifacts \
+  alpine chown -R 10001:10001 /v/rag_index /v/hf_cache /v/capa_corpus /v/model_artifacts
+```
+
+Alternative radicale : `docker compose down -v` puis tout régénérer (l'index RAG
+et le cache d'embeddings sont reconstructibles).
+
 ### URLs
 
 | Service | URL |
@@ -328,6 +346,43 @@ L'architecture est volontairement « cloud-ready » : chaque brique locale a un
 | **Images GHCR** | **Amazon ECR** | Google Artifact Registry |
 
 Détail et schémas : [`docs/architecture.md`](docs/architecture.md).
+
+## Sécurité
+
+Posture assumée : **application locale / on-prem de démonstration**, sans
+authentification ni TLS. Elle n'est pas destinée à être exposée sur un réseau.
+
+- **Aucun secret dans le dépôt ni dans l'historique Git** : pas de clé d'API
+  (le RAG est local), `.env` ignoré et jamais committé, `.env.example` ne
+  contient que de la configuration non sensible.
+- **Aucun identifiant en dur** : Airflow tourne en mode `standalone` (mot de
+  passe admin et clé Fernet générés aléatoirement au premier démarrage, stockés
+  dans un volume) — **mode démo jetable**, à remplacer en production par de
+  vrais secrets et un exécuteur adapté.
+- **Ports liés à `127.0.0.1`** : API et UI Airflow ne sont pas joignables depuis
+  le réseau local.
+- **Conteneur API non privilégié** (`appuser`, UID 10001) ; l'image Airflow
+  officielle tourne déjà sous l'utilisateur `airflow`.
+- **CI au moindre privilège** (`contents: read`) ; la CD n'obtient
+  `packages: write` qu'au niveau du job.
+
+### Dépendances
+
+Les versions sont **épinglées** pour la reproductibilité, ce qui a une
+contrepartie assumée : elles datent et `pip-audit` remonte des vulnérabilités
+connues (notamment `mlflow`, `langchain`, `starlette`, `transformers`). Leur
+exploitabilité ici est **faible** — pas de serveur MLflow exposé, pas d'upload
+de fichiers, pas de `StaticFiles`, service non exposé au réseau — mais elle
+n'est pas nulle.
+
+```bash
+pip-audit -r requirements.txt    # rapport de vulnérabilités
+```
+
+Une montée de version est un **chantier distinct** : les correctifs impliquent
+des sauts majeurs (`langchain` 0.2 → 1.x, `mlflow` 2.x → 3.x, `starlette`
+0.37 → 1.x) qui cassent des API et exigent un cycle de tests complet. À traiter
+au titre de la gestion des changements ([`docs/validation.md`](docs/validation.md) §9).
 
 ## Données & licence
 

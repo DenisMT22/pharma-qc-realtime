@@ -17,6 +17,12 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
 
+    # Moindre privilège : la CI ne fait que lire le dépôt. Sans ce bloc, le
+    # GITHUB_TOKEN hérite des permissions par défaut du dépôt, qui peuvent
+    # inclure l'écriture.
+    permissions:
+      contents: read
+
     steps:
       - name: Checkout
         uses: actions/checkout@v4

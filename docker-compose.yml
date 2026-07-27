@@ -12,7 +12,10 @@ services:
       dockerfile: Dockerfile
     image: pharma-qc-api
     ports:
-      - "8000:8000"
+      # Lié à 127.0.0.1 : le service n'est joignable que depuis cette machine,
+      # pas depuis le réseau local. Retirer le préfixe exposerait l'API à tout
+      # le LAN (elle n'a ni authentification ni TLS).
+      - "127.0.0.1:8000:8000"
     environment:
       OLLAMA_BASE_URL: "http://host.docker.internal:11434"
       OLLAMA_MODEL: "llama3.2:3b"
@@ -32,6 +35,10 @@ services:
       - rag_index:/app/rag/vectorstore
       # Cache des modèles d'embedding, pour éviter un re-téléchargement.
       - hf_cache:/app/.hf_cache
+      #
+      # NB : l'API tourne en non-root (appuser, UID 10001). Des volumes créés
+      # AVANT ce durcissement appartiennent à root et ne seront plus
+      # inscriptibles — voir la commande de migration dans le README.
     extra_hosts:
       - "host.docker.internal:host-gateway"
     restart: unless-stopped
@@ -41,10 +48,18 @@ services:
       context: .
       dockerfile: docker/airflow.Dockerfile
     image: pharma-qc-airflow
+    # `standalone` = mode DÉMO JETABLE. Airflow génère au premier démarrage un
+    # compte admin dont le mot de passe ALÉATOIRE est écrit dans le volume
+    # (`standalone_admin_password.txt`), ainsi qu'une clé Fernet éphémère.
+    # Aucun identifiant n'est donc codé en dur ici — et ce mode ne doit PAS
+    # être utilisé en production : il faut alors un vrai backend de métadonnées,
+    # AIRFLOW__CORE__FERNET_KEY et AIRFLOW__WEBSERVER__SECRET_KEY fournis par
+    # des secrets, et un exécuteur autre que SequentialExecutor.
     command: standalone
     ports:
       # Port hôte 8081 : 8080 peut déjà être pris par une autre stack Airflow.
-      - "8081:8080"
+      # Lié à 127.0.0.1 : l'UI Airflow n'est pas exposée au réseau local.
+      - "127.0.0.1:8081:8080"
     environment:
       AIRFLOW__CORE__LOAD_EXAMPLES: "false"
       AIRFLOW__CORE__EXECUTOR: "SequentialExecutor"
