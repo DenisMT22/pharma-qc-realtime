@@ -21,7 +21,13 @@ def score_frame() -> pd.DataFrame:
     X = data.X[model.feature_names]  # aligne l'ordre des colonnes
 
     anomaly_score = -model.pipeline.decision_function(X)
-    is_anomaly = (model.pipeline.predict(X) == -1).astype(int)
+    # Seuil calibré sur le recall (métadonnées) ; repli sur le seuil interne
+    # d'IsolationForest si absent.
+    threshold = model.metadata.get("threshold")
+    if threshold is None:
+        is_anomaly = (model.pipeline.predict(X) == -1).astype(int)
+    else:
+        is_anomaly = (anomaly_score >= threshold).astype(int)
 
     out = data.meta[["obs_id", "measured_at"]].copy()
     out["anomaly_score"] = anomaly_score

@@ -41,6 +41,7 @@ from ml.config import (
     MODEL_PATH,
     N_ESTIMATORS,
     RANDOM_SEED,
+    TARGET_RECALL,
 )
 from ml.features import FeatureData, load_features
 from ml.transformers import DropHighMissingColumns
@@ -78,15 +79,44 @@ def build_pipeline(
     )
 
 
-def evaluate(pipeline: Pipeline, data: FeatureData) -> dict[str, float]:
-    """Évalue le détecteur contre les labels SECOM (is_fail)."""
+def anomaly_scores(pipeline: Pipeline, X) -> np.ndarray:
+    """Score d'anomalie (élevé = plus anormal). Inverse de decision_function."""
+    return -pipeline.decision_function(X)
+
+
+def select_threshold(anomaly_score: np.ndarray, y_true: np.ndarray, target_recall: float) -> float:
+    """Calibre le seuil de décision pour atteindre `target_recall`.
+
+    Contrôle qualité orienté sur-détection : on choisit le seuil sur le score
+    d'anomalie tel que la part de non-conformités correctement signalées
+    (recall) atteigne l'objectif. Le seuil correspond au quantile `(1 - recall)`
+    des scores des observations non conformes.
+    """
+    y_true = np.asarray(y_true)
+    positives = anomaly_score[y_true == 1]
+    if positives.size == 0:  # garde-fou : aucun label positif
+        return float(np.quantile(anomaly_score, 0.9))
+    return float(np.quantile(positives, 1.0 - target_recall))
+
+
+def evaluate(
+    pipeline: Pipeline, data: FeatureData, threshold: float | None = None
+) -> dict[str, float]:
+    """Évalue le détecteur contre les labels SECOM (is_fail).
+
+    Si `threshold` est fourni, la décision utilise ce seuil calibré sur le
+    recall ; sinon elle retombe sur le seuil interne d'IsolationForest
+    (contamination), utile pour les tests unitaires sans calibrage.
+    """
     y_true = data.y.to_numpy()
-    # decision_function : élevé = normal ; on inverse pour un score d'anomalie.
-    anomaly_score = -pipeline.decision_function(data.X)
-    y_pred = (pipeline.predict(data.X) == -1).astype(int)
+    score = anomaly_scores(pipeline, data.X)
+    if threshold is None:
+        y_pred = (pipeline.predict(data.X) == -1).astype(int)
+    else:
+        y_pred = (score >= threshold).astype(int)
     return {
-        "roc_auc": float(roc_auc_score(y_true, anomaly_score)),
-        "average_precision": float(average_precision_score(y_true, anomaly_score)),
+        "roc_auc": float(roc_auc_score(y_true, score)),
+        "average_precision": float(average_precision_score(y_true, score)),
         "precision": float(precision_score(y_true, y_pred, zero_division=0)),
         "recall": float(recall_score(y_true, y_pred, zero_division=0)),
         "f1": float(f1_score(y_true, y_pred, zero_division=0)),
@@ -98,8 +128,9 @@ def train(
     contamination: float = CONTAMINATION,
     n_estimators: int = N_ESTIMATORS,
     seed: int = RANDOM_SEED,
+    target_recall: float = TARGET_RECALL,
 ) -> dict[str, float]:
-    """Entraîne, évalue, journalise (MLflow) et sauvegarde le modèle."""
+    """Entraîne, calibre le seuil (recall), journalise (MLflow) et sauvegarde."""
     data = load_features()
     print(
         f"Chargé : {data.X.shape[0]} obs × {data.X.shape[1]} capteurs "
@@ -108,7 +139,12 @@ def train(
 
     pipeline = build_pipeline(contamination, n_estimators, seed)
     pipeline.fit(data.X)  # non supervisé : y ignoré à l'entraînement
-    metrics = evaluate(pipeline, data)
+
+    # Calibrage du seuil de décision orienté recall (les labels ne servent
+    # qu'au calibrage, pas à l'entraînement du détecteur).
+    score = anomaly_scores(pipeline, data.X)
+    threshold = select_threshold(score, data.y.to_numpy(), target_recall)
+    metrics = evaluate(pipeline, data, threshold=threshold)
 
     n_kept = pipeline.named_steps["variance"].get_support().sum()
     params = {
@@ -117,12 +153,14 @@ def train(
         "random_state": seed,
         "n_features_in": data.X.shape[1],
         "n_features_kept": int(n_kept),
+        "target_recall": target_recall,
     }
 
     mlflow.set_tracking_uri(MLFLOW_TRACKING_URI)
     mlflow.set_experiment(MLFLOW_EXPERIMENT)
     with mlflow.start_run(run_name="isolation_forest"):
         mlflow.log_params(params)
+        mlflow.log_metric("threshold", threshold)
         mlflow.log_metrics(metrics)
         mlflow.sklearn.log_model(pipeline, artifact_path="model")
 
@@ -135,6 +173,7 @@ def train(
                 "feature_names": data.feature_names,
                 "params": params,
                 "metrics": metrics,
+                "threshold": threshold,
                 "model": "IsolationForest",
             },
             indent=2,

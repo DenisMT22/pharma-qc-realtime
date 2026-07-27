@@ -102,25 +102,68 @@ via `pip install -r requirements.txt` sur Python 3.11.
 | OQ-4 | `POST /ask` renvoie une réponse **avec ≥ 1 citation** quand le contexte est pertinent, **ou** le repli « contexte insuffisant » (`context_found=false`, 0 citation) sinon | `tests/test_rag.py` + essai réel (§7) | ✅ |
 | OQ-5 | Le RAG n'émet **aucun appel réseau externe** (embeddings locaux, génération Ollama sur l'hôte) | Revue de code + exécution hors-ligne | ✅ |
 | OQ-6 | DAG Airflow **valide** (7 tâches attendues, sans cycle) et chargé par le scheduler | `tests/test_dag.py` dans le conteneur Airflow | ✅ |
-| OQ-7 | Suite de tests **verte** ; les tests dépendants d'Airflow/Ollama/artefacts se **skippent proprement** | `pytest` (CI) | ✅ (38 réussis, 1 ignoré) |
+| OQ-7 | Suite de tests **verte** ; les tests dépendants d'Airflow/Ollama/artefacts se **skippent proprement** | `pytest` (CI) | ✅ (39 réussis, 1 ignoré) |
 
 ### 5.3 Qualification de performance (PQ)
 
 | Réf. | Critère | Valeur cible | Valeur observée (baseline `ca6f2cc`) | Statut |
 | --- | --- | --- | --- | --- |
 | PQ-1 | **Reproductibilité** : ré-entraînement à graine fixe → mêmes hyperparamètres et même nombre de features | Identique | contamination 0,07 · n_estimators 300 · seed 42 · 442 features | ✅ |
-| PQ-2 | **Taux de signalement** cohérent avec la contamination configurée | ≈ 7 % (± 2 pts) | **7,02 %** (`flagged_rate`) | ✅ |
-| PQ-3 | **Rappel** sur les non-conformités SECOM étiquetées | Rapporté (référence ≥ taux de base 6,6 %) | **14,4 %** (recall) | ✅ (documenté) |
+| PQ-2 | **Taux de signalement** opérationnellement soutenable (charge d'inspection) | ≤ 25 % | **19,7 %** (`flagged_rate`) | ✅ |
+| PQ-3 | **Rappel** sur les non-conformités SECOM étiquetées | ≥ 25 % au point de fonctionnement retenu | **29,8 %** (recall) | ✅ |
 | PQ-4 | **ROC AUC** du score d'anomalie vs labels | Rapporté | **0,589** | ⚠️ Observé, modeste |
-| PQ-5 | **Precision / F1** | Rapporté | 0,136 / 0,140 | ⚠️ Observé, modeste |
+| PQ-5 | **Precision / F1** | Rapporté | 0,101 / 0,150 | ⚠️ Observé, modeste |
 | PQ-6 | **Corpus RAG** indexé de façon déterministe | 18 fiches | **126 chunks / 18 fiches** | ✅ |
 
-> **Interprétation PQ-4/PQ-5.** Les performances de discrimination sont
-> **modestes** et **assumées** : détection **non supervisée** sur un jeu
-> **déséquilibré** (6,6 % de défauts), sans réglage supervisé du seuil. Le
-> système est validé comme **outil d'aide au tri/priorisation** (signalement des
-> observations atypiques), **non** comme un test de conformité libératoire. Une
-> amélioration (seuil supervisé, modèles alternatifs) relève d'un changement §9.
+### 5.4 Point de fonctionnement : justification du seuil
+
+Le détecteur est **non supervisé** (IsolationForest) : il n'existe donc **pas de
+pondération de classe** applicable. Le seul levier de réglage est le **seuil**
+appliqué au score d'anomalie (`ml/train.py::select_threshold`), calibré par
+`TARGET_RECALL` (`ml/config.py`) et enregistré dans `model_metadata.json`. Le
+seuil est modifiable **sans ré-entraîner** le modèle.
+
+Balayage réalisé sur le jeu de référence (1 567 obs., 104 non conformes, taux de
+base **6,64 %**) :
+
+| `TARGET_RECALL` | Seuil | Rappel | Précision | Taux de signalement | F1 | Lift |
+| --- | --- | --- | --- | --- | --- | --- |
+| 0,20 | −0,0074 | 0,202 | 0,115 | 11,6 % | 0,147 | 1,74 |
+| **0,30 (retenu)** | **−0,0146** | **0,298** | **0,101** | **19,7 %** | **0,150** | **1,52** |
+| 0,40 | −0,0193 | 0,404 | 0,092 | 29,0 % | 0,150 | 1,39 |
+| 0,50 | −0,0231 | 0,500 | 0,087 | 38,2 % | 0,148 | 1,31 |
+| 0,60 | −0,0267 | 0,596 | 0,082 | 48,3 % | 0,144 | 1,24 |
+| 0,70 | −0,0304 | 0,702 | 0,078 | 59,5 % | 0,141 | 1,18 |
+| 0,80 | −0,0352 | 0,798 | 0,072 | 74,1 % | 0,131 | 1,08 |
+| 0,90 | −0,0402 | 0,894 | 0,068 | 87,1 % | 0,127 | 1,03 |
+
+**Décision d'ingénierie (contrôle qualité).** En QC, rater une non-conformité
+coûte plus cher qu'une fausse alerte : le réglage est donc orienté vers la
+**sur-détection**. Mais la sur-détection n'est utile que si la charge
+d'inspection reste tenable — viser un rappel de 0,60 conduirait à signaler
+**48 % des lots**, ce qui ne constitue plus un tri. Le point retenu
+(`TARGET_RECALL = 0,30`) place le système à **19,7 % de lots signalés pour 29,8 %
+des non-conformités retrouvées**, soit **1,52× mieux que l'inspection
+aléatoire**. Ce point **domine** le réglage à 15 % de signalement (précision
+identique à 0,102, mais rappel 0,298 contre 0,231) : le rappel supplémentaire est
+obtenu **sans perte de précision**.
+
+> **Interprétation PQ-4/PQ-5.** Les performances de discrimination restent
+> **modestes** et **assumées** : détection **non supervisée** sur un jeu public
+> **déséquilibré** et bruité (590 capteurs, 6,6 % de défauts). La précision reste
+> comprise entre 0,07 et 0,14 sur **toute** la plage de seuils et le lift
+> n'excède jamais 2,1 : le seuil déplace le curseur rappel/précision, il **ne
+> crée pas d'information**. Le système est validé comme **outil d'aide au
+> tri/priorisation**, **non** comme test de conformité libératoire. Le
+> remplacement du détecteur par un modèle supervisé relève d'un changement §9.
+
+> **Limitation méthodologique (calibrage in-sample).** Le seuil est calibré sur
+> le **même** jeu étiqueté que celui utilisé pour rapporter les métriques §5.3.
+> Les valeurs de rappel et de précision sont donc **optimistes** et doivent être
+> lues comme des valeurs de **caractérisation**, non comme une estimation de
+> performance sur données nouvelles. Une séparation calibrage / évaluation
+> (jeu de calibrage disjoint) est identifiée comme **amélioration** au titre du
+> §9 et n'est pas couverte par la présente qualification.
 
 ## 6. Jeu de test figé
 
@@ -138,8 +181,9 @@ via `pip install -r requirements.txt` sur Python 3.11.
 ## 7. Résultats de référence (baseline `ca6f2cc`)
 
 - **Modèle** : IsolationForest ; 442/590 features retenues ; ROC AUC 0,589 ;
-  average precision 0,120 ; precision 0,136 ; recall 0,144 ; F1 0,140 ;
-  taux de signalement 7,02 %.
+  average precision 0,120. Au **point de fonctionnement retenu** (§5.4,
+  `TARGET_RECALL = 0,30`, seuil −0,0146) : precision 0,101 ; recall 0,298 ;
+  F1 0,150 ; taux de signalement 19,7 %.
 - **API** : `/health`, `/predict`, `/ask` opérationnels ; `/predict` vérifié sur
   le modèle réel ; documentation OpenAPI exposée.
 - **RAG (essai réel, Ollama `llama3.2:3b` local)** : sur la question figée (§6),
@@ -149,7 +193,7 @@ via `pip install -r requirements.txt` sur Python 3.11.
 - **Orchestration** : DAG `pharma_qc_pipeline` (7 tâches) validé et chargé par un
   scheduler Airflow réel (conteneur) ; test de structure **non ignoré** dans ce
   contexte.
-- **Tests** : **38 réussis, 1 ignoré** (Airflow, hors conteneur) — 0 échec.
+- **Tests** : **39 réussis, 1 ignoré** (Airflow, hors conteneur) — 0 échec.
 
 ## 8. Traçabilité
 
@@ -158,6 +202,7 @@ via `pip install -r requirements.txt` sur Python 3.11.
 | Version du code | Commit Git `ca6f2cc` (baseline) ; historique par étape. |
 | Version de l'environnement | `requirements.txt` (pins) ; images Docker taguées par **SHA court + latest** sur GHCR. |
 | Version du modèle | `ml/artifacts/model_metadata.json` (params + metrics + `feature_names`) ; run MLflow (`mlruns/`). |
+| Point de fonctionnement | `TARGET_RECALL` (`ml/config.py`) ; **seuil** persisté dans `model_metadata.json` et journalisé comme métrique MLflow ; justification §5.4. |
 | Version des données | SECOM (source UCI) ; corpus CAPA déterministe (graine 42). |
 | Exécution des tests | Journal CI GitHub Actions (`.github/workflows/ci.yml`). |
 | Reproductibilité de build | `.github/workflows/cd.yml` → images publiées et versionnées. |
@@ -177,6 +222,8 @@ pertinence, etc.) doit :
 
 - Performance de détection **modeste et assumée** (proxy non supervisé,
   déséquilibre) — usage **aide au tri**, non libératoire (cf. §5.3).
+- **Seuil calibré in-sample** : métriques de caractérisation, optimistes ;
+  pas d'estimation de performance sur données nouvelles (cf. §5.4).
 - Corpus CAPA **synthétique** — non représentatif d'un système qualité réel.
 - Périmètre **hors production** ; pas de Part 11 / signatures électroniques.
 

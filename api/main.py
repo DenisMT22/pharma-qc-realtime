@@ -103,7 +103,13 @@ def create_app() -> FastAPI:
         X = pd.DataFrame([row], columns=model.feature_names)
 
         anomaly_score = float(-model.pipeline.decision_function(X)[0])
-        is_anomaly = bool(model.pipeline.predict(X)[0] == -1)
+        # Décision au seuil calibré sur le recall (métadonnées) ; repli sur le
+        # seuil interne d'IsolationForest si aucun seuil n'est enregistré.
+        threshold = model.metadata.get("threshold")
+        if threshold is None:
+            is_anomaly = bool(model.pipeline.predict(X)[0] == -1)
+        else:
+            is_anomaly = bool(anomaly_score >= threshold)
 
         return PredictResponse(
             obs_id=req.obs_id,

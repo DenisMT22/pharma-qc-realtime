@@ -134,9 +134,50 @@ ghcr.io/denismt22/pharma-qc-airflow:latest
 
 ## Résultats
 
-_À compléter après entraînement : nombre de features retenues, contamination,
-précision / rappel sur les labels SECOM, exemple de rapport de drift, latence
-`/predict` et `/ask`._
+Détecteur : IsolationForest (contamination 0,07 · 300 arbres · seed 42),
+**442 / 590** capteurs retenus après filtrage. Jeu SECOM : 1 567 observations,
+104 non conformes (**taux de base 6,64 %**).
+
+| Métrique | Valeur |
+| --- | --- |
+| ROC AUC | 0,589 |
+| Average precision | 0,120 |
+| Rappel | **0,298** |
+| Précision | 0,101 |
+| F1 | 0,150 |
+| Taux de signalement | **19,7 %** |
+| Lift vs inspection aléatoire | **1,52×** |
+
+### Réglage du seuil : sur-détecter, mais rester inspectable
+
+En contrôle qualité, rater une non-conformité coûte plus cher qu'une fausse
+alerte : le seuil de décision est donc **orienté rappel**. IsolationForest étant
+non supervisé, il n'y a pas de pondération de classe — le seul levier est le
+seuil appliqué au score d'anomalie, calibré via `TARGET_RECALL` et persisté dans
+`model_metadata.json` (ajustable **sans ré-entraîner**).
+
+| `TARGET_RECALL` | Rappel | Précision | Taux de signalement | Lift |
+| --- | --- | --- | --- | --- |
+| 0,20 | 0,202 | 0,115 | 11,6 % | 1,74 |
+| **0,30 (retenu)** | **0,298** | **0,101** | **19,7 %** | **1,52** |
+| 0,40 | 0,404 | 0,092 | 29,0 % | 1,39 |
+| 0,60 | 0,596 | 0,082 | 48,3 % | 1,24 |
+| 0,90 | 0,894 | 0,068 | 87,1 % | 1,03 |
+
+**Compromis retenu.** Sur-détecter n'a de valeur que si la charge d'inspection
+reste tenable : viser un rappel de 0,60 reviendrait à signaler **48 % des lots**,
+ce qui n'est plus un tri. Le point retenu signale **19,7 % des lots pour 29,8 %
+des non-conformités retrouvées**, soit **1,52× mieux que l'inspection
+aléatoire**. Il domine par ailleurs un réglage à 15 % de signalement (précision
+identique, rappel 0,231 → 0,298) : le rappel gagné ne coûte aucune précision.
+
+**Limites assumées.** La précision reste entre 0,07 et 0,14 sur *toute* la plage
+de seuils et le lift ne dépasse jamais 2,1 : le seuil déplace le curseur, il ne
+crée pas d'information. SECOM est un jeu public réputé difficile (590 capteurs
+bruités, forte asymétrie de classes). Le seuil est de plus **calibré sur le jeu
+d'évaluation** (in-sample) : les chiffres sont des valeurs de caractérisation,
+optimistes. Le détecteur est un **outil d'aide au tri**, pas un test libératoire
+— cf. [`docs/validation.md`](docs/validation.md) §5.4.
 
 ## Validation GxP
 

@@ -7,7 +7,7 @@ import pandas as pd
 import pytest
 
 from ml.features import FeatureData
-from ml.train import build_pipeline, evaluate
+from ml.train import build_pipeline, evaluate, select_threshold
 from ml.transformers import DropHighMissingColumns
 
 
@@ -65,6 +65,24 @@ def test_evaluate_returns_metrics_and_separates_synthetic():
     }
     # Outliers nettement séparés -> détection quasi parfaite sur ce cas facile.
     assert metrics["roc_auc"] > 0.9
+
+
+def test_select_threshold_reaches_target_recall():
+    # Scores ordonnés ; positifs = scores élevés.
+    score = np.array([0.1, 0.2, 0.3, 0.4, 0.5, 0.7, 0.8, 0.9])
+    y = np.array([0, 0, 0, 0, 0, 1, 1, 1])
+    thr_full = select_threshold(score, y, target_recall=1.0)
+    assert (score >= thr_full)[y == 1].mean() == 1.0  # recall 1.0 atteint
+
+
+def test_higher_target_recall_lowers_threshold_and_flags_more():
+    rng = np.random.RandomState(0)
+    score = rng.rand(200)
+    y = (score > 0.5).astype(int)  # positifs = scores élevés
+    thr_low = select_threshold(score, y, target_recall=0.5)
+    thr_high = select_threshold(score, y, target_recall=0.9)
+    assert thr_high <= thr_low  # plus de recall -> seuil plus bas
+    assert (score >= thr_high).mean() >= (score >= thr_low).mean()
 
 
 @pytest.mark.integration

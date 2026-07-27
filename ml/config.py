@@ -20,6 +20,20 @@ METADATA_PATH = ARTIFACTS_DIR / "model_metadata.json"
 MLFLOW_TRACKING_URI = os.getenv("MLFLOW_TRACKING_URI", f"file:{PROJECT_ROOT / 'mlruns'}")
 MLFLOW_EXPERIMENT = os.getenv("MLFLOW_EXPERIMENT", "pharma-qc-anomaly")
 
+# Objectif de recall pour le calibrage du seuil de décision.
+#
+# Contrôle qualité : rater une non-conformité coûte plus cher qu'une fausse
+# alerte, on privilégie donc la sur-détection. IsolationForest étant *non
+# supervisé*, il n'existe pas de pondération de classe : le seul levier est le
+# seuil appliqué au score d'anomalie. Il est calibré sur le jeu étiqueté de
+# référence et ajustable sans ré-entraîner le modèle.
+#
+# Valeur retenue (0.30) issue d'un balayage de seuils documenté dans
+# docs/validation.md : elle place le point de fonctionnement à ~20 % de lots
+# signalés, un taux opérationnellement soutenable. Viser 0.60 porterait le
+# flagged_rate à ~48 % — inspecter la moitié des lots n'est plus un tri.
+TARGET_RECALL = float(os.getenv("TARGET_RECALL", "0.30"))
+
 # Hyperparamètres IsolationForest.
 CONTAMINATION = float(os.getenv("IFOREST_CONTAMINATION", "0.07"))
 N_ESTIMATORS = int(os.getenv("IFOREST_N_ESTIMATORS", "300"))
