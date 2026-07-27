@@ -1,7 +1,7 @@
 # PROGRESS — pharma-qc-realtime
 
 > Suivi d'avancement du plan initial en 10 étapes.
-> Statut au **2026-07-21** (audit après `git init`).
+> Statut au **2026-07-27** — les 10 étapes sont terminées.
 > Légende : ✅ FAIT · 🟡 PARTIEL · ⬜ MANQUANT
 
 ## Vue d'ensemble
@@ -16,11 +16,11 @@
 | 6 | RAG `/ask` (100 % local, Ollama) | ✅ FAIT |
 | 7 | Docker / docker-compose | ✅ FAIT |
 | 8 | CI + CD GitHub Actions | ✅ FAIT |
-| 9 | README | ✅ FAIT |
+| 9 | README (chiffres réels + tuning du seuil) | ✅ FAIT |
 | 10 | docs (validation.md + architecture.md) | ✅ FAIT |
 
-**Reste à faire : étapes 8 (CI) et 10 (docs), puis finalisation du README
-(chiffres réels, mention « RAG 100 % local / on-prem », liens cassés).**
+**Les 10 étapes du plan initial sont terminées.** Baseline de validation :
+commit `94150d6` (étape 9a — seuil calibré sur le recall).
 
 ---
 
@@ -49,8 +49,11 @@
 - [x] `ml/autoencoder.py` — variante Keras optionnelle.
 - [x] Artefacts entraînés présents (`ml/artifacts/iforest.joblib`, `model_metadata.json`) + `mlruns/` — non versionnés (gitignore).
 - [x] Rapport de drift déjà généré (`reports/drift_report.html`, `drift_summary.json`) — non versionné.
-- [x] Tests : `test_ml_train.py` (5 tests, passent — dont round-trip de l'artefact entraîné).
-- [ ] ⚠️ Pas de test dédié pour `ml/score.py` ni `ml/drift_report.py` (fonctions non couvertes).
+- [x] Tests : `test_ml_train.py` (7 tests, passent — dont round-trip de l'artefact entraîné et calibrage du seuil).
+- [x] Seuil de décision calibré sur le recall (étape 9a, commit `94150d6`) — cf. §9.
+
+> ⚠️ **Limitation connue et assumée** (non bloquante) : pas de test dédié pour
+> `ml/score.py` ni `ml/drift_report.py`. Reportée aux « Pistes d'amélioration ».
 
 ### 4. DAG Airflow — ✅ FAIT (validé dans Docker)
 - [x] `dags/qc_pipeline_dag.py` (119 l) — DAG complet : ingest → load → dbt → train → score → drift, imports paresseux. **Code réel.**
@@ -132,12 +135,26 @@
 - [x] CD : étape de **libération d'espace disque** (runner ~14 Go, images > 3 Go) avant build ; build/push **séquentiel** API → *reclaim disk* → Airflow ; `setup-buildx-action` + **cache GHA** (scopes `api`/`airflow` séparés).
 
 ### 9. README — ✅ FAIT
-- [x] `README.md` complet : objectif, stack, architecture ASCII, démarrage, endpoints, licence. **Rédigé.**
-- [ ] ⚠️ Section « Résultats » = placeholder (à remplir après entraînement).
-- [ ] ⚠️ Renvoie vers `docs/architecture.md` et `docs/validation.md` qui **n'existent pas encore**.
+
+**Volet 9a — tuning du seuil (commit `94150d6`) :**
+- [x] Seuil du détecteur **calibré sur le recall** (`TARGET_RECALL`, `ml/train.py::select_threshold`), persisté dans `model_metadata.json` + journalisé MLflow, ajustable **sans ré-entraîner**. Appliqué à `ml/score.py` et `/predict`.
+- [x] **Pas de pondération de classe** : IsolationForest est non supervisé — raison documentée dans `ml/config.py` et `docs/validation.md` §5.4.
+- [x] **Table de compromis** produite (8 seuils : rappel / précision / taux de signalement / lift) ; point de fonctionnement retenu `TARGET_RECALL = 0,30` → rappel **0,298**, précision **0,101**, F1 **0,150**, signalement **19,7 %**, lift **1,52×**.
+- [x] Compromis documenté honnêtement : viser 0,60 donnerait 48 % de lots signalés (plus un tri) ; le point retenu **domine** un réglage à 15 % (précision identique, rappel 0,231 → 0,298).
+- [x] Limites assumées : précision 0,07–0,14 sur toute la plage, lift ≤ 2,1, ROC AUC 0,589 ; **seuil calibré in-sample** (métriques optimistes) — noté dans README et `docs/validation.md` §5.4 et §10.
+- [x] Chiffres **cohérents** entre `README.md` et `docs/validation.md` (vérifié par recoupement).
+
+**Volet 9b — finalisation du README (commit courant) :**
+- [x] Section « Résultats » : chiffres réels, table de compromis, mention in-sample, monitoring de dérive Evidently.
+- [x] **Cadrage engineering-first** : plateforme MLOps de bout en bout ; détecteur explicitement secondaire, remplaçable derrière une interface stable, et surveillé.
+- [x] Mises en avant : **RAG 100 % local / on-prem** (confidentialité), stack **containerisée reproductible**, **validation GxP**, **CI/CD**.
+- [x] Note **« aucune donnée sensible »** : SECOM public, corpus CAPA synthétique.
+- [x] **Quickstart** (prérequis Ollama, parcours local, parcours conteneurisé, tableau des URLs localhost), **structure du projet**, **correspondance local → cloud**, badges CI **et CD**.
+- [x] Exemple `/ask` **sourcé** (3 citations, garde-fou « contexte insuffisant »), corpus **18 fiches → 126 chunks**.
+- [x] **Liens vérifiés** : 12 liens relatifs, 0 cassé (`docs/architecture.md` et `docs/validation.md` existent).
 
 ### 10. docs — ✅ FAIT
-- [x] **`docs/validation.md`** — protocole de validation GxP (IQ/OQ/PQ, GAMP 5) : objet/périmètre, système & versions figées (baseline `ca6f2cc`), données (SECOM 1567 obs / 6,64 % défauts, corpus CAPA déterministe), analyse de risque, **critères d'acceptation mesurables**, jeu de test figé, résultats réels (ROC AUC 0,589 assumé, RAG sourcé), **traçabilité** versions/hash/graine, gestion des changements. Langage auditeur qualité.
+- [x] **`docs/validation.md`** — protocole de validation GxP (IQ/OQ/PQ, GAMP 5) : objet/périmètre, système & versions figées (baseline `94150d6`, repointée en 9b), données (SECOM 1567 obs / 6,64 % défauts, corpus CAPA déterministe), analyse de risque, **critères d'acceptation mesurables**, jeu de test figé, résultats réels (ROC AUC 0,589 assumé, RAG sourcé), **traçabilité** versions/hash/graine, gestion des changements. Langage auditeur qualité.
 - [x] **`docs/architecture.md`** — 2 schémas **Mermaid** (pipeline data/service + chaîne conteneurisation & CI/CD → GHCR), **légende** par composant (rôle + techno), section **correspondance local → cloud** (Airflow→MWAA, DuckDB→Snowflake, volumes→S3, GHCR→ECR…). Mermaid validé structurellement (subgraph/end, crochets, guillemets équilibrés ; syntaxe GitHub-safe).
 - [x] Liens README réparés (les deux fichiers existent et sont pointés).
 
@@ -145,20 +162,22 @@
 
 ## État des tests (pytest)
 
-`.venv/bin/pytest` → **16 passés, 1 ignoré (skipped)**, 0 échec.
+`.venv/bin/pytest` → **39 passés, 1 ignoré (skipped)**, 0 échec (40 collectés).
 
 | Fichier | Tests | Résultat |
 |---------|-------|----------|
+| `test_rag.py` | 12 | ✅ tous passent |
+| `test_api.py` | 9 | ✅ tous passent |
+| `test_ml_train.py` | 7 | ✅ tous passent (dont 2 sur `select_threshold`, ajoutés en 9a) |
 | `test_ingestion.py` | 6 | ✅ tous passent |
 | `test_dbt_models.py` | 4 | ✅ tous passent |
-| `test_ml_train.py` | 5 | ✅ tous passent |
-| `test_dag.py` | 2 | 🟡 1 passe (`compiles`), 1 **skipped** (`structure` — airflow non installé) |
+| `test_dag.py` | 2 | 🟡 1 passe (`compiles`), 1 **skipped** (`structure` — airflow non installé hors conteneur) |
 
-**Zones sans aucun test :** API (non implémentée), RAG (non implémenté), `ml/score.py`, `ml/drift_report.py`.
+**Zones sans test dédié :** `ml/score.py`, `ml/drift_report.py`.
 
 ---
 
-## Prochaines actions (une par une, commit après chacune)
+## Historique des actions (une par une, commit après chacune)
 
 1. ✅ ~~Étape 5 — API `/predict`~~ (commit `7cbe2f7`)
 2. ✅ ~~Étape 6 — RAG `/ask` local~~ (commit `17a95a2`, validé en exécution réelle)
@@ -166,6 +185,19 @@
 4. ✅ ~~Étape 4 — DAG validé dans Docker~~ (test non skippé, DAG chargé par le scheduler)
 5. ✅ ~~Étape 8 — CI GitHub Actions~~ (ruff + pytest, tests Airflow/Ollama skippés proprement, badge réparé)
 6. ✅ ~~Étape 10 — docs~~ (`validation.md` GxP + `architecture.md` Mermaid)
-7. **Finalisation README (étape 9)** — remplacer le placeholder « Résultats » par les
-   chiffres réels, cadrer les métriques + tuning du seuil orienté recall, mention
-   « RAG 100 % local / on-prem (confidentialité) », vérifier tous les liens.
+7. ✅ ~~Étape 9a — tuning du seuil orienté recall~~ (commit `94150d6`, table de compromis, point retenu 19,7 % de signalement)
+8. ✅ ~~Étape 9b — finalisation du README~~ (cadrage engineering-first, quickstart, structure, local→cloud, baseline repointée)
+
+**Le plan initial en 10 étapes est terminé.**
+
+## Pistes d'amélioration (hors plan initial)
+
+Non bloquantes, identifiées et assumées — relèvent de la gestion des
+changements (`docs/validation.md` §9) :
+
+- **Calibrage du seuil sur un jeu disjoint** de celui d'évaluation : les
+  métriques actuelles sont in-sample, donc optimistes.
+- **Détecteur plus performant** (supervisé, autoencodeur, gradient boosting) —
+  l'interface `ml/train.py` → artefact + métadonnées → `ml/score.py` / `/predict`
+  est prévue pour le remplacement.
+- **Tests dédiés** pour `ml/score.py` et `ml/drift_report.py`.

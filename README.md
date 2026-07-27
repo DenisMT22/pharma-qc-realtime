@@ -1,6 +1,7 @@
 # pharma-qc-realtime
 
 [![CI](https://github.com/DenisMT22/pharma-qc-realtime/actions/workflows/ci.yml/badge.svg)](https://github.com/DenisMT22/pharma-qc-realtime/actions/workflows/ci.yml)
+[![CD](https://github.com/DenisMT22/pharma-qc-realtime/actions/workflows/cd.yml/badge.svg)](https://github.com/DenisMT22/pharma-qc-realtime/actions/workflows/cd.yml)
 [![Python 3.11](https://img.shields.io/badge/python-3.11-3776AB?logo=python&logoColor=white)](https://www.python.org/)
 [![Code style: Ruff](https://img.shields.io/badge/ruff-lint%20%2B%20format-D7FF64?logo=ruff&logoColor=black)](https://github.com/astral-sh/ruff)
 [![Tests: pytest](https://img.shields.io/badge/tests-pytest-0A9EDC?logo=pytest&logoColor=white)](https://docs.pytest.org/)
@@ -19,11 +20,30 @@
 ![Docker](https://img.shields.io/badge/Docker-2496ED?logo=docker&logoColor=white)
 
 > Détection d'anomalies QC en temps quasi-réel sur ligne pharmaceutique :
-> pipeline orchestré, API de scoring, et assistant RAG déviations / CAPA.
+> pipeline orchestré, API de scoring, et assistant RAG déviations / CAPA —
+> **100 % local, sans aucune API externe**.
 
-Projet portfolio data/ML. Le dataset **SECOM** (UCI Machine Learning Repository)
-sert de proxy réaliste de capteurs de ligne de production ; le corpus CAPA est
-**synthétique** et à but pédagogique.
+## Ce que ce projet démontre
+
+Ce dépôt est une **plateforme MLOps de bout en bout**, pas une compétition de
+modélisation. L'objet du travail est la chaîne complète — ingestion,
+transformation versionnée, entraînement traçable, orchestration, service,
+monitoring de dérive, conteneurisation, CI/CD, documentation de validation —
+et la capacité à la reproduire d'une commande.
+
+| Axe | Ce qui est mis en œuvre |
+| --- | --- |
+| **Confidentialité (on-prem)** | RAG **100 % local** : embeddings `sentence-transformers` et génération **Ollama** sur l'hôte. Aucune clé d'API, aucun appel réseau externe, aucune donnée qui sort de la machine. |
+| **Reproductibilité** | Stack **containerisée** (`docker compose`), dépendances épinglées, graine fixe, transformations dbt versionnées, artefacts et métriques tracés dans MLflow. |
+| **Qualité pharma (GxP)** | Protocole de validation **IQ / OQ / PQ** en langage auditeur, critères d'acceptation mesurables, jeu de test figé, traçabilité — [`docs/validation.md`](docs/validation.md). |
+| **CI / CD** | GitHub Actions : `ruff` + `pytest` sur chaque push ; build et publication des images sur **GHCR** sur `main`. |
+| **Modèle sous surveillance** | Le détecteur est **volontairement secondaire** et **monitoré** : rapport de dérive **Evidently** intégré au DAG, seuil de décision explicite et réglable sans ré-entraînement. |
+
+> **Aucune donnée sensible.** Le jeu **SECOM** est un dataset **public** (UCI
+> Machine Learning Repository) servant de proxy de capteurs de ligne ; le corpus
+> de déviations / CAPA est **entièrement synthétique** et généré de façon
+> déterministe. Aucune donnée patient, produit ou industrielle réelle n'est
+> présente dans ce dépôt.
 
 ## Objectif
 
@@ -66,41 +86,67 @@ Corpus CAPA (.md) ─► embeddings locaux ─► ChromaDB ─► LangChain ─�
                                                     Ollama (LLM local)
 ```
 
-Schéma détaillé : [`docs/architecture.md`](docs/architecture.md).
-
-## RAG 100 % local (Ollama)
-
-Le RAG (`/ask`) ne dépend d'**aucune API externe ni clé** : les embeddings
-tournent en local (sentence-transformers) et la génération via **Ollama** sur la
-machine hôte — utile pour la **confidentialité des données** (on-prem).
-
-Prérequis (à installer une seule fois) :
-
-```bash
-# 1. Installer Ollama : https://ollama.com/download (macOS/Linux/Windows)
-# 2. Télécharger le modèle par défaut (léger, adapté à un portable) :
-ollama pull llama3.2:3b
-# 3. Vérifier que le service tourne (démarré automatiquement, sinon) :
-ollama serve
-```
-
-Le modèle est configurable via la variable `OLLAMA_MODEL` du `.env`
-(défaut `llama3.2:3b`). L'API vérifie au démarrage d'une requête `/ask`
-qu'Ollama est joignable et renvoie un message clair sinon (503).
+Schémas détaillés (Mermaid) et correspondance local → cloud :
+[`docs/architecture.md`](docs/architecture.md).
 
 ## Démarrage rapide
+
+### Prérequis
+
+- **Python 3.11** et **make** (parcours local), ou **Docker Desktop** (parcours conteneurisé).
+- **Ollama** sur la machine hôte — requis pour `/ask` uniquement.
+
+```bash
+# Installer Ollama : https://ollama.com/download (macOS / Linux / Windows)
+ollama pull llama3.2:3b   # LLM local, léger, adapté à un portable
+ollama serve              # démarré automatiquement en général
+```
+
+Ollama tourne **sur l'hôte**, pas dans un conteneur : les services y accèdent via
+`http://host.docker.internal:11434`. Le modèle est configurable par `OLLAMA_MODEL`
+dans le `.env` (défaut `llama3.2:3b`).
+
+### Parcours local
 
 ```bash
 make setup            # venv (python3.11) + requirements
 cp .env.example .env  # aucune clé API requise (RAG 100 % local)
-ollama pull llama3.2:3b  # LLM local pour /ask (voir section ci-dessus)
 make ingest           # SECOM + corpus CAPA + DuckDB
 make dbt              # transformations
-make train            # entraînement + MLflow
+make train            # entraînement + calibrage du seuil + MLflow
 make rag-index        # embeddings → ChromaDB
 make test             # suite de tests
-make up               # docker-compose (API + services)
 ```
+
+Autres cibles : `make score` (table d'anomalies), `make drift` (rapport
+Evidently), `make lint` (ruff), `make clean` (artefacts régénérables).
+`make help` liste tout.
+
+### Parcours conteneurisé
+
+```bash
+make up               # docker compose up --build (API + Airflow)
+```
+
+Les volumes sont **nommés** (pas de bind-mount) — voir la note dans
+[`docker-compose.yml`](docker-compose.yml). Peupler les données du conteneur :
+
+```bash
+docker compose cp ml/artifacts/. api:/app/ml/artifacts/     # modèle pour /predict
+docker compose exec api python -m ingestion.generate_capa_corpus
+docker compose exec api python -m rag.ingest                # index pour /ask
+```
+
+### URLs
+
+| Service | URL |
+| --- | --- |
+| API — documentation OpenAPI | <http://localhost:8000/docs> |
+| API — état du service | <http://localhost:8000/health> |
+| Airflow (UI) | <http://localhost:8081> |
+| MLflow (`mlflow ui`, local) | <http://localhost:5000> |
+
+> Airflow est exposé sur **8081** et non 8080, ce port étant souvent déjà pris.
 
 ## Endpoints
 
@@ -110,27 +156,47 @@ make up               # docker-compose (API + services)
 | POST    | `/predict` | Score d'anomalie pour un vecteur de capteurs       |
 | POST    | `/ask`     | Question QC / CAPA, réponse avec citations         |
 
-Documentation OpenAPI interactive : `http://localhost:8000/docs`.
+### Exemple `/ask` — réponse sourcée
 
-## Intégration & livraison continues (CI / CD)
-
-Deux workflows GitHub Actions, aux rôles distincts :
-
-| Workflow | Fichier | Déclencheur | Rôle |
-| -------- | ------- | ----------- | ---- |
-| **CI** | [`.github/workflows/ci.yml`](.github/workflows/ci.yml) | chaque `push` et chaque `pull_request` | Qualité : `ruff` (lint + format) puis `pytest`. Les tests nécessitant Airflow, Ollama, un modèle entraîné ou DuckDB se skippent proprement. |
-| **CD** | [`.github/workflows/cd.yml`](.github/workflows/cd.yml) | `push` / merge vers `main` **uniquement** | Livraison : build des images Docker (`api` + `airflow`) et publication sur **GHCR** (`ghcr.io`), taguées par **SHA court** et **`latest`**. |
-
-La **CD ne déploie pas** sur un cloud : l'application est **locale / on-prem**
-(cf. RAG 100 % local). Elle se limite à publier des images versionnées et
-réutilisables via `GITHUB_TOKEN` (`packages: write`).
-
-Images publiées (owner en minuscules) :
-
+```bash
+curl -s localhost:8000/ask -H 'content-type: application/json' \
+  -d '{"question":"Quelle est la cause racine des dérives de température au pelliculage ?"}'
 ```
-ghcr.io/denismt22/pharma-qc-api:latest
-ghcr.io/denismt22/pharma-qc-airflow:latest
+
+```jsonc
+{
+  "answer": "Les dérives de température au pelliculage ont pour cause racine une
+             défaillance du régulateur PID de la sonde d'air entrant …",
+  "citations": [
+    { "source": "DEV-2025-1001.md", "deviation_id": "DEV-2025-1001",
+      "excerpt": "Analyse de cause racine : dérive du régulateur PID …" },
+    { "source": "DEV-2025-1009.md", "deviation_id": "DEV-2025-1009", "excerpt": "…" },
+    { "source": "DEV-2025-1017.md", "deviation_id": "DEV-2025-1017", "excerpt": "…" }
+  ],
+  "context_found": true
+}
 ```
+
+Extrait d'une **exécution réelle** (Ollama `llama3.2:3b` local) — cas de
+non-régression figé dans [`docs/validation.md`](docs/validation.md) §6. Les
+citations sont déterministes ; la formulation de `answer` varie d'une exécution
+à l'autre, la génération étant assurée par un LLM.
+
+**Garde-fou** : sur une question hors-sujet, l'API répond « contexte
+insuffisant » avec `context_found: false` et **aucune citation**, plutôt que
+d'inventer. Une citation n'est jamais produite sans passage source.
+
+## RAG 100 % local (confidentialité)
+
+Le RAG (`/ask`) ne dépend d'**aucune API externe ni clé** : les embeddings
+tournent en local (`sentence-transformers`, modèle `all-MiniLM-L6-v2`) et la
+génération via **Ollama** sur la machine hôte. C'est un choix **on-prem
+délibéré** : dans un contexte pharmaceutique, les déviations et CAPA sont des
+données réglementées qui ne doivent pas transiter par un service tiers.
+
+Corpus indexé : **18 fiches de déviation → 126 chunks**, régénérables à
+l'identique (graine fixe). L'API vérifie qu'Ollama est joignable avant de
+répondre et renvoie un `503` explicite sinon.
 
 ## Résultats
 
@@ -147,6 +213,8 @@ Détecteur : IsolationForest (contamination 0,07 · 300 arbres · seed 42),
 | F1 | 0,150 |
 | Taux de signalement | **19,7 %** |
 | Lift vs inspection aléatoire | **1,52×** |
+
+Suite de tests : **39 réussis, 1 ignoré** (Airflow, hors conteneur), 0 échec.
 
 ### Réglage du seuil : sur-détecter, mais rester inspectable
 
@@ -176,16 +244,95 @@ de seuils et le lift ne dépasse jamais 2,1 : le seuil déplace le curseur, il n
 crée pas d'information. SECOM est un jeu public réputé difficile (590 capteurs
 bruités, forte asymétrie de classes). Le seuil est de plus **calibré sur le jeu
 d'évaluation** (in-sample) : les chiffres sont des valeurs de caractérisation,
-optimistes. Le détecteur est un **outil d'aide au tri**, pas un test libératoire
-— cf. [`docs/validation.md`](docs/validation.md) §5.4.
+optimistes, pas une estimation de performance sur données nouvelles.
+
+**Position assumée.** La performance de ce détecteur n'est **pas** l'argument de
+ce projet. C'est un composant **remplaçable** — modèle supervisé, autoencodeur,
+gradient boosting — branché derrière une interface stable (`ml/train.py` →
+artefact + métadonnées → `ml/score.py` et `/predict`). Ce qui est démontré ici,
+c'est la **plateforme** qui permet de le remplacer sans rien casser : entraîner,
+tracer, versionner, servir, **surveiller la dérive** et documenter. Le détecteur
+est un **outil d'aide au tri**, pas un test libératoire — cf.
+[`docs/validation.md`](docs/validation.md) §5.4.
+
+### Monitoring de dérive
+
+Un rapport **Evidently** ([`ml/drift_report.py`](ml/drift_report.py), tâche du
+DAG Airflow, sortie dans [`reports/`](reports/)) compare la distribution
+courante des capteurs à la référence d'entraînement. C'est le filet de sécurité
+qui rend le modèle exploitable malgré ses performances modestes : une dérive des
+entrées est détectée **indépendamment** de la qualité du détecteur.
+
+```bash
+make drift    # génère le rapport HTML
+```
 
 ## Validation GxP
 
-Voir [`docs/validation.md`](docs/validation.md) : objectif, données, critères
-d'acceptation, jeu de test figé, traçabilité.
+Voir [`docs/validation.md`](docs/validation.md) : périmètre et classification
+GAMP 5, versions figées, analyse de risque, qualifications **IQ / OQ / PQ** avec
+critères d'acceptation mesurables, justification du point de fonctionnement
+(§5.4), jeu de test figé, traçabilité et gestion des changements.
+
+## Intégration & livraison continues (CI / CD)
+
+Deux workflows GitHub Actions, aux rôles distincts :
+
+| Workflow | Fichier | Déclencheur | Rôle |
+| -------- | ------- | ----------- | ---- |
+| **CI** | [`.github/workflows/ci.yml`](.github/workflows/ci.yml) | chaque `push` et chaque `pull_request` | Qualité : `ruff` (lint + format) puis `pytest`. Les tests nécessitant Airflow, Ollama, un modèle entraîné ou DuckDB se skippent proprement. |
+| **CD** | [`.github/workflows/cd.yml`](.github/workflows/cd.yml) | `push` / merge vers `main` **uniquement** | Livraison : build des images Docker (`api` + `airflow`) et publication sur **GHCR** (`ghcr.io`), taguées par **SHA court** et **`latest`**. |
+
+La **CD ne déploie pas** sur un cloud : l'application est **locale / on-prem**
+(cf. RAG 100 % local). Elle se limite à publier des images versionnées et
+réutilisables via `GITHUB_TOKEN` (`packages: write`).
+
+Images publiées (owner en minuscules) :
+
+```
+ghcr.io/denismt22/pharma-qc-api:latest
+ghcr.io/denismt22/pharma-qc-airflow:latest
+```
+
+## Structure du projet
+
+```
+pharma-qc-realtime/
+├── ingestion/        # téléchargement SECOM, corpus CAPA synthétique, chargement DuckDB
+├── dbt/              # transformations versionnées (staging → intermediate → marts)
+├── ml/               # features, entraînement + calibrage du seuil, scoring, drift
+│   └── artifacts/    # modèle sérialisé + model_metadata.json (params, métriques, seuil)
+├── rag/              # découpage, embeddings locaux, index ChromaDB, chaîne de réponse
+│   └── vectorstore/  # index ChromaDB (régénérable)
+├── api/              # FastAPI : /health, /predict, /ask (schemas, settings)
+├── dags/             # DAG Airflow : ingestion → dbt → scoring → drift
+├── docker/           # Dockerfile Airflow (l'API utilise ./Dockerfile)
+├── docs/             # architecture.md (Mermaid, local→cloud) + validation.md (GxP)
+├── tests/            # pytest + fixtures locales (aucun test ne télécharge)
+├── reports/          # rapports de dérive Evidently
+└── data/             # raw/ · capa/ · warehouse/ (DuckDB) — régénérables
+```
+
+## Correspondance local → cloud
+
+L'architecture est volontairement « cloud-ready » : chaque brique locale a un
+équivalent managé, la migration se faisant brique par brique.
+
+| Brique locale | Équivalent cloud (ex. AWS) | Alternatives |
+| --- | --- | --- |
+| **Airflow** (docker compose) | **Amazon MWAA** | Cloud Composer (GCP), Astronomer |
+| **DuckDB** | **Snowflake** | BigQuery, Amazon Redshift |
+| **MLflow** (fichier local) | **MLflow Tracking Server** + artefacts S3 | SageMaker, Vertex AI |
+| **ChromaDB** (local) | **OpenSearch** / `pgvector` sur RDS | Pinecone, Weaviate |
+| **Ollama** (LLM local) | Endpoint auto-hébergé (EKS/GPU) pour **rester on-prem**, ou Bedrock | vLLM, TGI |
+| **Images GHCR** | **Amazon ECR** | Google Artifact Registry |
+
+Détail et schémas : [`docs/architecture.md`](docs/architecture.md).
 
 ## Données & licence
 
-- **SECOM** : UCI Machine Learning Repository (données capteurs de production).
-- **Corpus CAPA** : synthétique, à but pédagogique — ne reflète aucun produit réel.
+- **SECOM** : UCI Machine Learning Repository — jeu **public** de données
+  capteurs de production. Aucune donnée réelle d'entreprise.
+- **Corpus CAPA** : **synthétique**, généré de façon déterministe, à but
+  pédagogique — ne reflète aucun produit ni aucune déviation réels.
 - Code sous licence [MIT](LICENSE).

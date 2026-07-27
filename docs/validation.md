@@ -23,7 +23,7 @@
 
 ## 2. Système validé et versions (traçabilité)
 
-**Baseline validée — commit Git :** `ca6f2cc` (`main`).
+**Baseline validée — commit Git :** `94150d6` (`main`).
 La validation se rapporte à un état figé du dépôt ; toute modification ultérieure
 relève de la gestion des changements (§9).
 
@@ -106,7 +106,7 @@ via `pip install -r requirements.txt` sur Python 3.11.
 
 ### 5.3 Qualification de performance (PQ)
 
-| Réf. | Critère | Valeur cible | Valeur observée (baseline `ca6f2cc`) | Statut |
+| Réf. | Critère | Valeur cible | Valeur observée (baseline `94150d6`) | Statut |
 | --- | --- | --- | --- | --- |
 | PQ-1 | **Reproductibilité** : ré-entraînement à graine fixe → mêmes hyperparamètres et même nombre de features | Identique | contamination 0,07 · n_estimators 300 · seed 42 · 442 features | ✅ |
 | PQ-2 | **Taux de signalement** opérationnellement soutenable (charge d'inspection) | ≤ 25 % | **19,7 %** (`flagged_rate`) | ✅ |
@@ -178,7 +178,7 @@ obtenu **sans perte de précision**.
   - Réponse attendue (fond) : **défaillance du régulateur PID de la sonde d'air
     entrant** ; citations attendues parmi `DEV-2025-1001 / 1009 / 1017`.
 
-## 7. Résultats de référence (baseline `ca6f2cc`)
+## 7. Résultats de référence (baseline `94150d6`)
 
 - **Modèle** : IsolationForest ; 442/590 features retenues ; ROC AUC 0,589 ;
   average precision 0,120. Au **point de fonctionnement retenu** (§5.4,
@@ -199,7 +199,7 @@ obtenu **sans perte de précision**.
 
 | Exigence | Élément traçant |
 | --- | --- |
-| Version du code | Commit Git `ca6f2cc` (baseline) ; historique par étape. |
+| Version du code | Commit Git `94150d6` (baseline) ; historique par étape. |
 | Version de l'environnement | `requirements.txt` (pins) ; images Docker taguées par **SHA court + latest** sur GHCR. |
 | Version du modèle | `ml/artifacts/model_metadata.json` (params + metrics + `feature_names`) ; run MLflow (`mlruns/`). |
 | Point de fonctionnement | `TARGET_RECALL` (`ml/config.py`) ; **seuil** persisté dans `model_metadata.json` et journalisé comme métrique MLflow ; justification §5.4. |
@@ -227,7 +227,7 @@ pertinence, etc.) doit :
 - Corpus CAPA **synthétique** — non représentatif d'un système qualité réel.
 - Périmètre **hors production** ; pas de Part 11 / signatures électroniques.
 
-**Statut de la baseline `ca6f2cc` : critères IQ, OQ et PQ (reproductibilité +
+**Statut de la baseline `94150d6` : critères IQ, OQ et PQ (reproductibilité +
 fonction) satisfaits ; performance statistique documentée. Système jugé apte à
 la démonstration au regard du périmètre déclaré.**
 
