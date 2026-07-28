@@ -285,6 +285,20 @@ entrées est détectée **indépendamment** de la qualité du détecteur.
 make drift    # génère le rapport HTML
 ```
 
+## Pistes d'amélioration
+
+Limites connues, **identifiées et assumées** plutôt que passées sous silence.
+Aucune n'est bloquante pour le périmètre déclaré ; toutes relèvent de la gestion
+des changements ([`docs/validation.md`](docs/validation.md) §9).
+
+| Piste | Pourquoi | État |
+| --- | --- | --- |
+| **Calibrage du seuil in-sample** | Le seuil est calibré sur le jeu qui sert aussi à rapporter les métriques : rappel et précision sont **optimistes**, ce sont des valeurs de caractérisation. | Documenté (§5.4 de la validation), non corrigé |
+| **Séparation calibrage / évaluation** | Un jeu de calibrage **disjoint** donnerait une estimation honnête de la performance sur données nouvelles. C'est le correctif direct du point précédent. | À faire |
+| **Détecteur plus performant** | ROC AUC 0,589 sur SECOM : le modèle est le maillon faible, pas la plateforme. Un modèle supervisé, un autoencodeur ou du gradient boosting se branche derrière la même interface (`ml/train.py` → artefact + métadonnées → `ml/score.py` et `/predict`). | À faire, sans impact structurel |
+| **Tests dédiés `ml/score.py` et `ml/drift_report.py`** | Ces deux modules n'ont pas de test propre ; ils sont exercés indirectement via le DAG et les artefacts. | À faire |
+| **Montée de version des dépendances** | Les pins garantissent la reproductibilité mais accumulent des CVE connues (cf. [Sécurité](#sécurité)). Les correctifs imposent des sauts majeurs. | Chantier distinct |
+
 ## Validation GxP
 
 Voir [`docs/validation.md`](docs/validation.md) : périmètre et classification

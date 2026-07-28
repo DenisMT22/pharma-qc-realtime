@@ -36,6 +36,9 @@ dbt/logs/
 # Airflow (runtime local)
 airflow_home/
 
+# Notes de travail personnelles (conservées en local, hors dépôt)
+PROGRESS.md
+
 # OS / IDE
 .DS_Store
 .idea/
