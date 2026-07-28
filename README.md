@@ -384,6 +384,13 @@ des sauts majeurs (`langchain` 0.2 → 1.x, `mlflow` 2.x → 3.x, `starlette`
 0.37 → 1.x) qui cassent des API et exigent un cycle de tests complet. À traiter
 au titre de la gestion des changements ([`docs/validation.md`](docs/validation.md) §9).
 
+## Auteur
+
+**Denis Mutombo Tshituka** — ML Engineer | Architecte en Intelligence Artificielle (RNCP 7) | Data Science & Engineering • MLOps
+
+- LinkedIn : https://www.linkedin.com/in/denis-mutombo-tshituka-66a5183a0/
+- GitHub : https://github.com/DenisMT22
+
 ## Données & licence
 
 - **SECOM** : UCI Machine Learning Repository — jeu **public** de données
