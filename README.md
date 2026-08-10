@@ -23,6 +23,12 @@
 > pipeline orchestré, API de scoring, et assistant RAG déviations / CAPA —
 > **100 % local, sans aucune API externe**.
 
+## Démo
+
+**[Voir la démo vidéo (≈4 min)](https://drive.google.com/file/d/18Jp3g3mh3HYkp0DrH1lwHhQCw6uqiG5C/view?usp=sharing)**
+
+— pipeline orchestré par Airflow, API de détection d'anomalies QC (`/predict`), assistant RAG réglementaire local et sourcé (`/ask`), monitoring de dérive Evidently, et CI/CD.
+
 ## Ce que ce projet démontre
 
 Ce dépôt est une **plateforme MLOps de bout en bout**, pas une compétition de
